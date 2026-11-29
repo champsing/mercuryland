@@ -716,12 +716,7 @@ compose 片段：
 
 - 稽核寫入失敗只會在一般日誌記錄錯誤，業務操作照常完成。
 - 若日誌目錄無法建立／寫入，啟動時會記錄錯誤並停用稽核，服務仍可運作。
-- `scripts/prune-audit-logs.sh` 會把超過 7 天的 `*.log` 以 `gzip -9` 壓縮，並刪除超過 30 天的 `*.log.gz`；可用參數調整，`DRY_RUN=1` 只印出指令而不執行。
-- cron 範例：
-
-```cron
-15 4 * * * /home/champsing/custom_apps/mercury/scripts/prune-audit-logs.sh /home/champsing/custom_apps/mercury/logs 7 30
-```
+- 稽核日誌的保留與清理由主機端的備份腳本負責（目前為 7 天後以 gzip 壓縮、30 天後刪除）；該腳本含有 R2 憑證，刻意不納入此儲存庫，也不會被同步到 R2。應用程式本身只負責寫入日誌，清理一律在主機上進行。
 
 ### 登入與登出
 
@@ -732,6 +727,7 @@ compose 片段：
 ### 與 R2 備份的關係
 
 - 既有的 `r2_backup.sh` 只快照 `data/sqlite.db`；稽核日誌預設留在主機本機，不會進入資料庫備份。
+- 主機端備份腳本（含 R2 憑證）不在此儲存庫中；只有資料庫快照會同步到 R2，日誌清理一律在主機上完成。
 - 若要長期歸檔，請在清理前把日誌同步到**另一個 R2 前綴**，並在該前綴設定生命週期規則。
 - 不要把日誌加入 `/api/setting/backup` 的下載內容。
 
@@ -793,7 +789,7 @@ mercuryland/
 ├── public/                           # 圖示、歡迎頁圖片、音效、Google 驗證與 .well-known
 ├── data/                             # 執行期資料（sqlite.db、config.json、youtube.secret）
 ├── logs/                             # 稽核日誌（執行期產生，預設 logs/，不進版控）
-├── scripts/                          # 懲罰歷史整理與稽核日誌清理（prune-audit-logs.sh）
+├── scripts/                          # 懲罰歷史整理（calc_history.py、read_history.py）
 ├── insert_latest.py                  # 一次性資料匯入輔助腳本
 ├── .github/workflows/                # check.yml、publish.yml、build.yml
 ├── Dockerfile
