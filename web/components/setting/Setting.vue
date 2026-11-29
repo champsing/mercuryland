@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { useAuthState } from "@composables/authState";
-import { VaDivider } from "vuestic-ui";
+import { RouterLink } from "vue-router";
+import { VaIcon } from "vuestic-ui";
+import Anonymous from "./Anonymous.vue";
 import Backup from "./Backup.vue";
 import Channels from "./Channels.vue";
-import Anonymous from "./Anonymous.vue";
 
 const authState = useAuthState();
 
@@ -11,18 +12,28 @@ document.title = "系統設定 - 水星人的夢幻樂園";
 </script>
 
 <template>
-    <main class="bg-page-surface min-h-[calc(100vh-48px)] px-4 max-md:px-3">
-        <div class="page-content">
-            <div
-                class="flex w-full flex-col md:flex-row items-start md:items-center justify-between gap-2 md:gap-4 py-2"
+    <main class="settings-page bg-page-surface">
+        <section class="page-content">
+            <header
+                class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
             >
-                <h1 class="text-2xl font-semibold">系統設定</h1>
-                <p class="text-zinc-400 sm:text-right">
-                    僅供管理員使用的系統設定頁面。請透過 Discord
-                    驗證登入後再進行相關操作。
-                </p>
-            </div>
-            <VaDivider class="w-full !mt-0 !mb-2" />
+                <div class="min-w-0">
+                    <h1 class="text-2xl font-bold text-neutral-100">
+                        系統設定
+                    </h1>
+                    <p class="mt-1 text-sm text-zinc-400">
+                        僅供管理員使用的系統設定頁面。請透過 Discord
+                        驗證登入後再進行相關操作。
+                    </p>
+                </div>
+                <RouterLink
+                    to="/settings/audit"
+                    class="inline-flex shrink-0 items-center justify-center gap-1.5 self-start rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-zinc-200 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60 sm:self-auto"
+                >
+                    <VaIcon name="fact_check" size="small" aria-hidden="true" />
+                    稽核紀錄
+                </RouterLink>
+            </header>
 
             <div
                 v-if="!authState.isResolved"
@@ -33,7 +44,7 @@ document.title = "系統設定 - 水星人的夢幻樂園";
             </div>
             <div
                 v-else-if="!authState.isAuthenticated"
-                class="rounded-xl border border-zinc-700 bg-zinc-900/50 p-6 text-center"
+                class="rounded-2xl border border-zinc-700/60 bg-zinc-900/50 p-6 text-center"
                 role="status"
             >
                 <h2 class="text-lg font-semibold text-zinc-200">
@@ -44,17 +55,38 @@ document.title = "系統設定 - 水星人的夢幻樂園";
                     Discord 驗證登入。
                 </p>
             </div>
-            <div v-else class="grid grid-cols-1 md:grid-cols-3 gap-2 pb-4">
-                <Backup />
+            <div
+                v-else
+                class="grid grid-cols-1 gap-4 pb-6 md:grid-cols-2 xl:grid-cols-3"
+            >
                 <Channels />
+                <Backup />
                 <Anonymous />
             </div>
-        </div>
+        </section>
     </main>
 </template>
 
-<style scoped>
-section {
-    min-height: calc(100vh - 8rem);
+<style>
+.settings-page {
+    min-height: calc(100vh - var(--app-footer-height, 48px));
+    min-height: calc(100dvh - var(--app-footer-height, 48px));
+    color: #f7f7f8;
+    padding: 1.25rem 1rem 1.125rem;
+}
+
+/* The app shell reserves 3.5rem above the page for the fixed desktop header. */
+@media (min-width: 1024px) {
+    .settings-page {
+        min-height: calc(100vh - var(--app-footer-height, 48px) - 3.5rem);
+        min-height: calc(100dvh - var(--app-footer-height, 48px) - 3.5rem);
+    }
+}
+
+@media (max-width: 767px) {
+    /* The fixed mobile header sits above the page content. */
+    .settings-page {
+        padding: 3.5rem 0.75rem 0.875rem;
+    }
 }
 </style>

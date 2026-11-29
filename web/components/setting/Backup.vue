@@ -1,14 +1,8 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import api from "@composables/axios";
-
-import {
-    VaButton,
-    VaCard,
-    VaCardContent,
-    VaCardTitle,
-    VaIcon,
-} from "vuestic-ui";
+import { VaIcon } from "vuestic-ui";
+import SettingCard from "./SettingCard.vue";
 
 const isVodDownloading = ref(false);
 
@@ -41,25 +35,27 @@ async function downloadDatabase() {
 </script>
 
 <template>
-    <VaCard class="rounded-xl border border-zinc-700">
-        <VaCardTitle
-            class="px-6 pt-6 !text-xl font-medium text-zinc-200 justify-center"
+    <SettingCard
+        title="資料備份"
+        description="下載目前的 SQLite 資料庫快照，用於異地備援與還原。"
+    >
+        <button
+            type="button"
+            class="inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/10 bg-[#5bc6a1] px-4 py-2 text-sm font-semibold text-zinc-900 shadow-md shadow-black/20 transition-colors hover:bg-[#3db088] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60 disabled:cursor-not-allowed disabled:opacity-60"
+            :disabled="isVodDownloading"
+            :aria-busy="isVodDownloading"
+            @click="downloadDatabase"
         >
-            資料備份
-        </VaCardTitle>
-        <VaCardContent class="px-6 pb-6 text-sm text-zinc-300">
-            <VaButton
-                preset="plains"
-                color="success"
-                class="w-full"
-                :loading="isVodDownloading"
-                @click="downloadDatabase"
-            >
-                <VaIcon name="download" class="mr-1" />
-                下載資料庫
-            </VaButton>
-        </VaCardContent>
-    </VaCard>
+            <VaIcon
+                :name="isVodDownloading ? 'autorenew' : 'download'"
+                size="small"
+                :class="isVodDownloading ? 'animate-spin' : ''"
+                aria-hidden="true"
+            />
+            <span>{{ isVodDownloading ? "下載中…" : "下載資料庫" }}</span>
+        </button>
+        <p class="mt-2 text-xs text-zinc-500">
+            檔案格式為 SQLite（.db），下載前請先確認已登入管理員帳號。
+        </p>
+    </SettingCard>
 </template>
-
-<style scoped></style>

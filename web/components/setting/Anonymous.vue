@@ -1,15 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import api from "@composables/axios";
-import {
-    VaButton,
-    VaCard,
-    VaCardContent,
-    VaCardTitle,
-    VaDataTable,
-    VaIcon,
-    VaModal,
-} from "vuestic-ui";
+import { VaDataTable, VaIcon, VaModal } from "vuestic-ui";
+import SettingCard from "./SettingCard.vue";
 
 interface AnonymousEntry {
     id: number;
@@ -113,62 +106,52 @@ const columns = [
 </script>
 
 <template>
-    <VaCard v-if="!DEPRECATED" class="rounded-xl border border-zinc-700">
-        <VaCardTitle
-            class="px-6 pt-6 !text-xl font-medium text-zinc-200 justify-center"
+    <SettingCard
+        v-if="!DEPRECATED"
+        title="匿名頻道"
+        description="檢視匿名訊息紀錄。"
+    >
+        <button
+            type="button"
+            class="inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-zinc-200 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60 disabled:cursor-not-allowed disabled:opacity-60"
+            :disabled="isLoading || (!isLoaded && !loadError)"
+            @click="isLoaded ? openModal() : fetchAnonymousData()"
         >
-            匿名頻道
-        </VaCardTitle>
-        <VaCardContent class="px-6 pb-6 text-sm text-zinc-300">
-            <VaButton
-                preset="primary"
-                color="info"
-                class="w-full"
-                :loading="isLoading"
-                :disabled="isLoading || (!isLoaded && !loadError)"
-                @click="isLoaded ? openModal() : fetchAnonymousData()"
-            >
-                <VaIcon name="chat_bubble" class="mr-1" />
-                {{ buttonLabel }}
-            </VaButton>
-            <p
-                v-if="loadError"
-                class="mt-2 text-xs text-rose-400"
-                role="status"
-            >
-                {{ loadError }}
-            </p>
-        </VaCardContent>
-    </VaCard>
+            <VaIcon
+                :name="isLoading ? 'autorenew' : 'chat_bubble'"
+                size="small"
+                :class="isLoading ? 'animate-spin' : ''"
+                aria-hidden="true"
+            />
+            {{ buttonLabel }}
+        </button>
+        <p v-if="loadError" class="mt-2 text-xs text-rose-400" role="status">
+            {{ loadError }}
+        </p>
+    </SettingCard>
 
-    <VaCard
+    <SettingCard
         v-else
-        class="rounded-xl border border-zinc-700 opacity-60 grayscale"
+        title="匿名頻道"
+        description="此功能已於 2026-11 停用，僅保留歷史紀錄。"
+        tone="muted"
         aria-disabled="true"
     >
-        <VaCardTitle
-            class="px-6 pt-6 !text-xl font-medium text-zinc-400 justify-center"
+        <button
+            type="button"
+            disabled
+            class="inline-flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-zinc-400"
         >
-            匿名頻道
-        </VaCardTitle>
-        <VaCardContent class="px-6 pb-6 text-sm text-zinc-500">
-            <VaButton
-                preset="primary"
-                color="secondary"
-                class="w-full"
-                disabled
-            >
-                <VaIcon name="block" class="mr-1" />
-                已停用
-            </VaButton>
-            <p class="mt-2 text-xs text-zinc-500">匿名頻道功能已停用。</p>
-        </VaCardContent>
-    </VaCard>
+            <VaIcon name="block" size="small" aria-hidden="true" />
+            已停用
+        </button>
+        <p class="mt-2 text-xs text-zinc-500">匿名頻道功能已停用。</p>
+    </SettingCard>
 
     <VaModal
         v-if="!DEPRECATED"
-        aria-label="匿名訊息紀錄"
         v-model="showModal"
+        aria-label="匿名訊息紀錄"
         max-width="800px"
         close-button
         :mobile-fullscreen="false"
