@@ -113,11 +113,21 @@ async function authenticate() {
     }
 }
 
-function logout() {
-    localStorage.removeItem("token");
-    modal.auth = false;
-    authState.isAuthenticated = false;
-    authState.isResolved = true;
+async function logout() {
+    const token = localStorage.getItem("token");
+
+    try {
+        if (token) {
+            await api.post("/api/auth/logout", { token }, { timeout: 3000 });
+        }
+    } catch (error) {
+        console.error("Error during logout:", error);
+    } finally {
+        localStorage.removeItem("token");
+        modal.auth = false;
+        authState.isAuthenticated = false;
+        authState.isResolved = true;
+    }
 }
 
 function tick() {

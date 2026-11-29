@@ -12,6 +12,7 @@ const whiteList: RegExp[] = [
     /^\/api\/video\/list/, // 匹配 video list 開頭的所有請求
     /^\/api\/leaderboard/, // 匹配 leaderboard 開頭的所有請求
     /^\/api\/auth\/login$/, // 精確匹配 login
+    /^\/api\/auth\/logout$/, // 精確匹配 logout
     /^\/api\/ping/, // 匹配 ping 開頭的所有請求
 ];
 
