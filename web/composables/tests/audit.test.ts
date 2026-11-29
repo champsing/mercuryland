@@ -1,0 +1,94 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@composables/axios", () => ({
+    default: { get: vi.fn() },
+}));
+
+import api from "@composables/axios";
+import {
+    AUDIT_PAGE_SIZE,
+    fetchAuditPage,
+    type AuditQuery,
+    type AuditRecord,
+} from "../audit";
+
+const get = api.get as unknown as ReturnType<typeof vi.fn>;
+
+const record = (action = "login"): AuditRecord => ({
+    schema: 1,
+    time: "2026-11-30T12:34:56+08:00",
+    category: "auth",
+    actor: { kind: "discord", id: "123456789" },
+    action,
+});
+
+describe("fetchAuditPage", () => {
+    beforeEach(() => {
+        get.mockReset();
+    });
+
+    it("passes the query as params and reads the total from the header", async () => {
+        get.mockResolvedValue({
+            data: [record()],
+            headers: { "x-total-count": "42" },
+        });
+
+        const query: AuditQuery = {
+            date: "2026-11-30",
+            category: "auth",
+            actor: "discord:123456789",
+            action: "login",
+            limit: AUDIT_PAGE_SIZE,
+            offset: 0,
+        };
+        const page = await fetchAuditPage(query);
+
+        expect(get).toHaveBeenCalledWith("/api/audit/list", {
+            params: query,
+        });
+        expect(page.items).toHaveLength(1);
+        expect(page.total).toBe(42);
+    });
+
+    it("falls back to offset + item count when the header is missing", async () => {
+        get.mockResolvedValue({
+            data: [record("penalty.create"), record("penalty.delete")],
+            headers: {},
+        });
+
+        const query: AuditQuery = {
+            date: "2026-11-30",
+            limit: AUDIT_PAGE_SIZE,
+            offset: 200,
+        };
+        const page = await fetchAuditPage(query);
+
+        expect(get).toHaveBeenCalledWith("/api/audit/list", {
+            params: query,
+        });
+        expect(page.total).toBe(202);
+    });
+
+    it("treats a missing offset as zero in the fallback total", async () => {
+        get.mockResolvedValue({
+            data: [record()],
+            headers: {},
+        });
+
+        const page = await fetchAuditPage({ date: "2026-11-30" });
+
+        expect(page.total).toBe(1);
+    });
+
+    it("keeps a zero total from the header", async () => {
+        get.mockResolvedValue({
+            data: [],
+            headers: { "x-total-count": "0" },
+        });
+
+        const page = await fetchAuditPage({ date: "2026-11-30" });
+
+        expect(page.items).toEqual([]);
+        expect(page.total).toBe(0);
+    });
+});
