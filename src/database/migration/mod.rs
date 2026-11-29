@@ -1,5 +1,21 @@
 use crate::error::ServerError;
 
+const MIGRATIONS: &[(u32, &str)] = &[
+    (1, include_str!("001_wheel_tables.sql")),
+    (2, include_str!("002_user_tables.sql")),
+    (3, include_str!("003_rename_user.sql")),
+    (4, include_str!("004_coin_add_col.sql")),
+    (5, include_str!("005_coin_add_col_discord_id.sql")),
+    (6, include_str!("006_video_tables.sql")),
+    (7, include_str!("007_user_table_restructure.sql")),
+    (8, include_str!("008_image_tables.sql")),
+    (9, include_str!("009_penalty_tables.sql")),
+    (10, include_str!("010_config_tables.sql")),
+    (11, include_str!("011_anonymous_table.sql")),
+    (12, include_str!("012_drop_anonymous_content.sql")),
+    (13, include_str!("013_penalty_renumber.sql")),
+];
+
 const VERSION: u32 = 13;
 
 pub fn run_migration(transaction: &rusqlite::Transaction) -> Result<(), ServerError> {
@@ -11,33 +27,17 @@ pub fn run_migration(transaction: &rusqlite::Transaction) -> Result<(), ServerEr
         return Ok(());
     }
 
-    macro_rules! migrate {
-        ($id:tt, $file:tt) => {
-            if version + 1 == $id {
-                log::info!(
-                    "migrate database from version {} to version {}",
-                    version,
-                    version + 1
-                );
-                transaction.execute_batch(include_str!($file))?;
-                version += 1;
-            }
-        };
+    for (id, sql) in MIGRATIONS {
+        if version + 1 == *id {
+            log::info!(
+                "migrate database from version {} to version {}",
+                version,
+                version + 1
+            );
+            transaction.execute_batch(sql)?;
+            version += 1;
+        }
     }
-
-    migrate!(1, "001_wheel_tables.sql");
-    migrate!(2, "002_user_tables.sql");
-    migrate!(3, "003_rename_user.sql");
-    migrate!(4, "004_coin_add_col.sql");
-    migrate!(5, "005_coin_add_col_discord_id.sql");
-    migrate!(6, "006_video_tables.sql");
-    migrate!(7, "007_user_table_restructure.sql");
-    migrate!(8, "008_image_tables.sql");
-    migrate!(9, "009_penalty_tables.sql");
-    migrate!(10, "010_config_tables.sql");
-    migrate!(11, "011_anonymous_table.sql");
-    migrate!(12, "012_drop_anonymous_content.sql");
-    migrate!(13, "013_penalty_renumber.sql");
 
     if version != VERSION {
         Err(format!(
@@ -153,5 +153,14 @@ mod tests {
         assert_eq!(new_id, 4);
 
         Ok(())
+    }
+
+    #[test]
+    fn migration_table_is_sequential_and_matches_version() {
+        for (index, (id, sql)) in MIGRATIONS.iter().enumerate() {
+            assert_eq!(*id, index as u32 + 1, "migration ids must be sequential");
+            assert!(!sql.trim().is_empty(), "migration {id} must not be empty");
+        }
+        assert_eq!(MIGRATIONS.last().map(|(id, _)| *id), Some(VERSION));
     }
 }
