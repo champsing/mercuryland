@@ -193,7 +193,7 @@ onMounted(loadPenData);
                 </div>
                 <Rule class="max-lg:ml-auto" />
                 <button
-                    v-if="showActions"
+                    v-if="showActions && activeTab === 'list'"
                     type="button"
                     class="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-white/10 bg-[#5865f2] px-3 text-sm font-medium text-white transition-colors hover:bg-[#4752c4] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60 lg:ml-auto lg:px-4"
                     aria-label="新增懲罰"
