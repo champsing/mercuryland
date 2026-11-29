@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { useAuthState } from "@/composables/authState";
-// 🌟 引入我們寫好的 usePenaltyDetail 組合式函數
-import { PenItem, stateString, usePenaltyDetail } from "@/composables/penalty";
+import {
+    PenItem,
+    fetchPenaltyDetail,
+    stateString,
+} from "@/composables/penalty";
 import { formatDate, parseDate } from "@/composables/utils";
 import api from "@composables/axios";
-import { reactive, ref, watch } from "vue"; // 🌟 記得引入 watch
+import { reactive, ref } from "vue";
 import { VaButton, VaModal, VaTab, VaTabs } from "vuestic-ui";
 import Detail from "./tabs/Detail.vue";
 import History from "./tabs/History.vue";
@@ -19,9 +22,6 @@ const authState = useAuthState();
 
 const showModal = ref(false);
 const activeTab = ref<"status" | "detail" | "history">("status");
-
-// 🌟 解構出共用的詳情獲取邏輯（將 penalty 重新命名為 fullPenalty 避免名稱衝突）
-const { penalty: fullPenalty, loadPenalty } = usePenaltyDetail();
 
 // ---------- 狀態 ----------
 const statusForm = reactive({
@@ -63,33 +63,22 @@ const showDeleteConfirm = ref(false);
 const isDeleting = ref(false);
 const deleteError = ref<string | null>(null);
 
-// 🌟 監聽非同步載入的完整懲罰資料，一旦後端回傳，立刻填入 Detail 與 History 的 ref 中
-watch(fullPenalty, (newPenalty) => {
-    if (newPenalty) {
-        detailContent.value = newPenalty.detail ?? "";
-        historyEntries.value = newPenalty.history
-            ? newPenalty.history.map(([state, dateStr]) => ({
-                  state,
-                  date: parseDate(dateStr),
-              }))
-            : [];
-    }
-});
-
 // ---------- 打开 Modal ----------
-function open(penalty: PenItem) {
+async function open(penalty: PenItem) {
     if (!authState.isAuthenticated) return;
 
-    // 1. 先用清單傳進來的基本資料填充（讓使用者點開時不感覺卡頓）
+    // 1. 先用清單資料立即填入，Modal 不必等第二次請求。
     statusForm.id = penalty.id;
     statusForm.date = parseDate(penalty.date);
     statusForm.name = penalty.name;
     statusForm.state = penalty.state;
 
-    // 2. 先清空舊的詳情與歷史，防止前一次編輯的資料殘留「閃爍」一下
-    detailContent.value = "";
-    historyEntries.value = [];
-    fullPenalty.value = null;
+    // 2. 填入詳情與歷史，避免舊資料殘留。
+    detailContent.value = penalty.detail ?? "";
+    historyEntries.value = penalty.history.map(([state, dateStr]) => ({
+        state,
+        date: parseDate(dateStr),
+    }));
 
     // 3. 重置所有狀態
     statusError.value = null;
@@ -103,8 +92,21 @@ function open(penalty: PenItem) {
     activeTab.value = "status";
     showModal.value = true;
 
-    // 4. 🌟 呼叫 Composable 函數，去後端拉取該 ID 的完整資料 (包含 detail, history)
-    loadPenalty(penalty.id);
+    // 4. 重新讀取一次，縮小以清單舊資料覆蓋他人更新的機會。
+    const openedId = penalty.id;
+    try {
+        const fresh = await fetchPenaltyDetail(openedId);
+        // 使用者可能已關閉 Modal 或改開另一筆懲罰。
+        if (!showModal.value || statusForm.id !== openedId) return;
+        detailContent.value = fresh.detail ?? "";
+        historyEntries.value = fresh.history.map(([state, dateStr]) => ({
+            state,
+            date: parseDate(dateStr),
+        }));
+    } catch (error) {
+        console.error("Failed to refresh penalty detail", error);
+        // 保留清單上的資料。
+    }
 }
 
 // ---------- 保存各标签 ----------

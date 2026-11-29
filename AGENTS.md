@@ -8,7 +8,7 @@ This file guides Claude Code or other AI coding agents when working in this repo
 
 - Frontend: Vue 3 (`<script setup>` SFC) + TypeScript, Vite 7, vue-router 4, Vuestic UI 1.10 (dark theme), Tailwind CSS 3 + SCSS, axios, vue-echarts/echarts, @vicons.
 - Backend: Rust (edition 2024), actix-web 4, rusqlite 0.32 (bundled SQLite) + r2d2 + sea-query, poise/serenity (Discord), google-youtube3 (YouTube Data API v3), JWT (HMAC-SHA256).
-- Database: single SQLite file `data/sqlite.db`, WAL mode, migrations via `PRAGMA user_version` (currently v12).
+- Database: single SQLite file `data/sqlite.db`, WAL mode, migrations via `PRAGMA user_version` (currently v13). `PRAGMA foreign_keys=ON` is enabled per connection, though no FK constraints are declared yet.
 - License: Apache 2.0.
 
 ## Commands
@@ -47,8 +47,8 @@ Single tokio binary (`src/main.rs`) runs three tasks; on error each logs and res
 
 Source layout:
 
-- `src/webpage/` — API modules (`auth`, `wheel`, `video`, `penalty`, `leaderboard`, `setting`, `image`, `anonymous`); routes registered in `mod.rs`.
-- `src/database/` — SQLite access layer (`user`, `video`, `penalty`, `image`, `config`, `anonymous`) + `migration/` (12 sequential SQL files).
+- `src/webpage/` — API modules (`auth`, `wheel`, `video`, `penalty`, `leaderboard`, `setting`, `image`; `anonymous` is deprecated and no longer compiled); routes registered in `mod.rs`.
+- `src/database/` — SQLite access layer (`user`, `video`, `penalty`, `image`, `config`; `anonymous` deprecated) + `migration/` (13 sequential SQL files).
 - `src/coin/` — Mercury Coin rules and chat-command handling.
 - `src/discord/`, `src/youtube/` — bot and live-chat listener.
 - `src/config.rs`, `src/error.rs`, `src/lib.rs` — config, error type, module root.
@@ -73,8 +73,12 @@ Source layout:
 
 - **JWT secret is randomly generated on every boot** — server restart invalidates all sessions; admins re-login. This is intentional (no permanent admin session).
 - **Admin auth** is a static allowlist: decode JWT → Discord user ID → compare against `discord.admin` in `data/config.json`. No OAuth.
-- **No foreign-key constraints** — all cross-table relations are implicit/logical. Don't assume FK enforcement.
+- **All SQLite access goes through `webpage::with_transaction_value` (or `webpage::run_blocking`)** so the synchronous `rusqlite` work runs on the blocking pool instead of an actix worker thread. The closure must return `Send + 'static` data; build the `HttpResponse` afterwards.
+- **No foreign-key constraints** — all cross-table relations are implicit/logical. Enforcement (`PRAGMA foreign_keys=ON`) is on, so add FKs deliberately and migrate existing data first.
+- **Anonymous feature is deprecated** — `src/webpage/anonymous/`, `src/discord/anonymous.rs` and `src/database/anonymous.rs` are intentionally excluded from compilation; keep the files, don't re-enable without a product decision.
 - **Migrations** are applied by comparing `PRAGMA user_version`; add a new sequential file under `src/database/migration/` and bump the version when changing schema.
+- **Penalty IDs are gap-free, and therefore shift on every delete**: `Penalty::delete` compacts the ids of all later rows, and migration 013 renumbered legacy gaps. Don't add an `AUTOINCREMENT` sequence to `penalty.id`; it would reintroduce gaps. Clients must not cache a penalty id across mutations — reload the list after a delete/update (the admin edit button is disabled while the list is stale). A single detail fetch before editing narrows the window further.
+- **`/api/penalty/list` is paginated** (`?limit=&offset=`, page size capped at 1000) and returns `X-Total-Count`; every row carries the full `detail`/`history`, so the list can drive the read-only detail modal without a second request. The frontend loads every page in the background at 500 rows per request.
 - **`data/`** holds runtime state and secrets (`sqlite.db`, `config.json`, `youtube.secret`). Never commit secrets.
 - **`.env`** (gitignored) supplies `DISCORD_TOKEN` and `YOUTUBE_TOKEN` (YouTube OAuth client-secret JSON for Device Flow).
 - **Images** are stored in SQLite as BLOBs keyed by UUIDv5 (content-hash-derived) filenames.

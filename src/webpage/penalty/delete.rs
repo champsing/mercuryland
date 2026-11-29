@@ -1,8 +1,6 @@
-use crate::{
-    database::{self, penalty::Penalty},
-    error::ServerError,
-    webpage::auth,
-};
+use crate::database::penalty::Penalty;
+use crate::error::ServerError;
+use crate::webpage::{auth, with_transaction_value};
 use actix_web::{HttpResponse, Responder, post, web};
 use serde::Deserialize;
 
@@ -20,22 +18,18 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         return Ok(HttpResponse::Forbidden().finish());
     }
 
-    let mut connection = database::get_connection()?;
-    let transaction = connection.transaction()?;
+    let deleted = with_transaction_value(move |transaction| {
+        let Some(penalty) = Penalty::by_id(request.id, transaction)? else {
+            return Ok(false);
+        };
 
-    let penalty = match Penalty::by_id(request.id, &transaction)? {
-        Some(penalty) => penalty,
-        None => return Ok(HttpResponse::NotFound().finish()),
-    };
+        Ok(penalty.delete(transaction)? > 0)
+    })
+    .await?;
 
-    let deleted = penalty.delete(&transaction)?;
-
-    if deleted == 0 {
-        transaction.rollback()?;
-        return Ok(HttpResponse::NotFound().finish());
+    if deleted {
+        Ok(HttpResponse::Ok().finish())
+    } else {
+        Ok(HttpResponse::NotFound().finish())
     }
-
-    transaction.commit()?;
-
-    Ok(HttpResponse::Ok().finish())
 }

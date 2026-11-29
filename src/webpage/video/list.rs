@@ -1,15 +1,9 @@
-use crate::{
-    database::{self, video::Video},
-    error::ServerError,
-};
+use crate::{database::video::Video, error::ServerError, webpage::with_transaction_value};
 use actix_web::{HttpResponse, Responder, get};
 
 #[get("/api/video/list")]
 pub async fn handler() -> Result<impl Responder, ServerError> {
-    let mut connection = database::get_connection()?;
-    let transaction = connection.transaction()?;
-    let videos = Video::all(&transaction)?;
-    transaction.commit()?;
+    let videos = with_transaction_value(Video::all).await?;
 
     Ok(HttpResponse::Ok().json(videos))
 }

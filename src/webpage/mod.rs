@@ -1,4 +1,6 @@
-pub mod anonymous;
+// [DEPRECATED 2026-11] 匿名頻道功能已停用，檔案保留供日後參考，
+// 不再納入編譯。詳見 src/webpage/anonymous/。
+// pub mod anonymous;
 pub mod auth;
 pub mod image;
 pub mod leaderboard;
@@ -10,24 +12,49 @@ pub mod wheel;
 
 use crate::error::ServerError;
 use actix_cors::Cors;
-use actix_web::{App, HttpServer};
-use tokio;
-use tokio::task::spawn;
+use actix_web::{App, HttpServer, web};
+
+/// Run a blocking SQLite transaction on the blocking thread pool and return
+/// the value produced by `f`.
+///
+/// rusqlite is synchronous; executing it on an actix worker would stall every
+/// other request handled by that worker until the query finishes. Responses
+/// (`HttpResponse`) are not `Send`, so handlers build them after this returns.
+pub async fn with_transaction_value<T, F>(f: F) -> Result<T, ServerError>
+where
+    F: FnOnce(&rusqlite::Transaction<'_>) -> Result<T, ServerError> + Send + 'static,
+    T: Send + 'static,
+{
+    run_blocking(move || {
+        let mut connection = crate::database::get_connection()?;
+        let transaction = connection.transaction()?;
+        let value = f(&transaction)?;
+        transaction.commit()?;
+        Ok(value)
+    })
+    .await
+}
+
+/// Run an arbitrary blocking task (for example a database backup) off the
+/// actix worker thread.
+pub async fn run_blocking<T, F>(f: F) -> Result<T, ServerError>
+where
+    F: FnOnce() -> Result<T, ServerError> + Send + 'static,
+    T: Send + 'static,
+{
+    web::block(f)
+        .await
+        .map_err(|err| ServerError::Internal(err.to_string()))?
+}
 
 pub async fn run() -> Result<(), ServerError> {
-    // Spawn the cache update task
-    spawn(async {
-        if let Err(e) = anonymous::update_cache().await {
-            log::error!("Anonymous cache update failed: {:?}", e);
-        }
-    });
-
     let server = HttpServer::new(|| {
         let cors = Cors::default()
             .allowed_origin("http://localhost:5173")
             .allowed_origin("https://mercuryland.pp.ua")
             .allowed_origin("https://www.mercuryland.pp.ua")
             .allow_any_header()
+            .expose_headers(["X-Total-Count"])
             .allowed_methods(vec!["GET", "POST"]);
 
         App::new()

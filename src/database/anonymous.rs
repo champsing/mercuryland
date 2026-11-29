@@ -1,3 +1,5 @@
+// [DEPRECATED 2026-11] 匿名頻道功能已停用，此模組不再納入編譯。
+// 檔案保留供日後參考；資料表 anonymous 與 migrations 011/012 仍保留。
 use crate::error::ServerError;
 use chrono::{DateTime, Utc};
 use rusqlite::{Row, Transaction};

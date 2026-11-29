@@ -1,7 +1,7 @@
 use crate::{
-    database::{self, video::Video},
+    database::video::Video,
     error::ServerError,
-    webpage::auth,
+    webpage::{auth, with_transaction_value},
 };
 use actix_multipart::Multipart;
 use actix_web::{HttpResponse, Responder, post};
@@ -67,21 +67,23 @@ pub async fn handler(mut payload: Multipart) -> Result<impl Responder, ServerErr
         Err(_) => return Ok(HttpResponse::BadRequest().body("invalid video payload")),
     };
 
-    let mut inserted = 0usize;
-    let mut skipped = 0usize;
+    let (inserted, skipped) = with_transaction_value(move |transaction| {
+        let mut inserted = 0usize;
+        let mut skipped = 0usize;
 
-    for mut video in videos {
-        let mut connection = database::get_connection()?;
-        let transaction = connection.transaction()?;
-        match video.insert(&transaction) {
-            Ok(_) => inserted += 1,
-            Err(err) => {
-                log::warn!("failed to insert video {}: {}", video.link, err);
-                skipped += 1;
+        for mut video in videos {
+            match video.insert(transaction) {
+                Ok(_) => inserted += 1,
+                Err(err) => {
+                    log::warn!("failed to insert video {}: {}", video.link, err);
+                    skipped += 1;
+                }
             }
         }
-        transaction.commit()?;
-    }
+
+        Ok((inserted, skipped))
+    })
+    .await?;
 
     Ok(HttpResponse::Ok().json(json!({
         "inserted": inserted,

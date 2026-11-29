@@ -9,12 +9,16 @@ import { computed, onMounted, ref, watch } from "vue";
 import { VaIcon, VaScrollContainer } from "vuestic-ui";
 import Detail from "./Detail.vue";
 
-const props = defineProps<{
-    penalties: PenItem[];
-    dateRange: { start: Date; end: Date };
-    state?: number | null;
-    search: string;
-}>();
+const props = withDefaults(
+    defineProps<{
+        penalties: PenItem[];
+        dateRange: { start: Date; end: Date };
+        state?: number | null;
+        search: string;
+        stale?: boolean;
+    }>(),
+    { stale: false },
+);
 
 const emit = defineEmits<{
     (e: "updateState", state: number): void;
@@ -40,7 +44,7 @@ const showActions = computed(() => authState.isAuthenticated);
 
 const YOUTUBE_LIVE = "https://youtube.com/live/";
 
-const modal = ref(null as number | null);
+const selected = ref<PenItem | null>(null);
 
 const sortField = defineModel<string>("sortField", { default: "date" });
 const sortDirection = defineModel<"asc" | "desc">("sortDirection", {
@@ -140,9 +144,9 @@ function filterPenaltyData(
                         :key="penalty.id"
                         tabindex="0"
                         class="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1.5 rounded-xl border border-zinc-700/40 bg-zinc-800/40 px-4 py-2.5 backdrop-blur-sm transition-colors hover:border-[#8ea2ff]/40 hover:bg-zinc-700/40 md:grid-cols-[10rem_minmax(0,1fr)_6rem_2.25rem] md:gap-3"
-                        @click="modal = penalty.id"
-                        @keydown.enter.self="modal = penalty.id"
-                        @keydown.space.self.prevent="modal = penalty.id"
+                        @click="selected = penalty"
+                        @keydown.enter.self="selected = penalty"
+                        @keydown.space.self.prevent="selected = penalty"
                     >
                         <div
                             class="col-start-1 row-start-1 flex min-w-0 items-center gap-2"
@@ -191,10 +195,15 @@ function filterPenaltyData(
                         <button
                             v-if="showActions"
                             type="button"
-                            class="col-start-3 row-start-1 inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center justify-self-end rounded-full bg-[#7e22ce] text-white shadow-md shadow-black/20 transition-colors hover:bg-[#6b21a8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a855f7] md:col-start-4 md:row-start-1"
-                            aria-label="編輯懲罰"
-                            title="編輯懲罰"
-                            @click.stop="emit('editPenalty', penalty)"
+                            :disabled="stale"
+                            class="col-start-3 row-start-1 inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center justify-self-end rounded-full bg-[#7e22ce] text-white shadow-md shadow-black/20 transition-colors hover:bg-[#6b21a8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a855f7] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[#7e22ce] md:col-start-4 md:row-start-1"
+                            :aria-label="
+                                stale ? '列表已過期，請重新整理' : '編輯懲罰'
+                            "
+                            :title="
+                                stale ? '列表已過期，請重新整理' : '編輯懲罰'
+                            "
+                            @click.stop="!stale && emit('editPenalty', penalty)"
                         >
                             <VaIcon name="edit" size="small" />
                         </button>
@@ -212,6 +221,6 @@ function filterPenaltyData(
             </div>
         </VaScrollContainer>
 
-        <Detail v-model="modal" />
+        <Detail v-model="selected" />
     </div>
 </template>

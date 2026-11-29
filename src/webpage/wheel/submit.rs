@@ -1,16 +1,15 @@
-use chrono::FixedOffset;
-use itertools::Itertools;
-use serenity::all::CreateMessage;
-use std::iter::once;
-
 use crate::{
     database::{config::Config, penalty::Penalty},
     discord,
     error::ServerError,
-    webpage::auth,
+    webpage::{auth, with_transaction_value},
 };
 use actix_web::{HttpResponse, Responder, post, web};
+use chrono::FixedOffset;
+use itertools::Itertools;
 use serde::Deserialize;
+use serenity::all::CreateMessage;
+use std::iter::once;
 
 #[derive(Debug, Clone, Deserialize)]
 struct Request {
@@ -46,20 +45,6 @@ mod tests {
 
 #[post("/api/wheel/submit")]
 pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, ServerError> {
-    let channel_penalty = {
-        let mut connection = crate::database::get_connection()?;
-        let transaction = connection.transaction()?;
-
-        if let Some(text) = Config::ChannelPenalty.get(&transaction)?
-            && let Ok(channel) = text.parse::<u64>()
-        {
-            transaction.commit()?;
-            channel
-        } else {
-            return Ok(HttpResponse::ServiceUnavailable().finish());
-        }
-    };
-
     if request.penalties.iter().any(|p| p.1 != 0 && p.1 != 1) {
         // The state must be 未生效 or 未完成
         return Ok(HttpResponse::BadRequest().finish());
@@ -70,49 +55,60 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
     }
 
     let now = chrono::Utc::now();
+    let penalties = request.penalties.clone();
 
-    {
+    // Insert every penalty in a single transaction/connection instead of one
+    // pool checkout per row.
+    let channel_penalty = with_transaction_value(move |transaction| {
+        let Some(text) = Config::ChannelPenalty.get(transaction)? else {
+            return Ok(None);
+        };
+        let Ok(channel) = text.parse::<u64>() else {
+            return Ok(None);
+        };
+
         let tz = FixedOffset::east_opt(8 * 3600).unwrap(); // UTC+8
         let date = now.with_timezone(&tz).date_naive();
-        for (name, state) in &request.penalties {
+
+        for (name, state) in &penalties {
             let history = if *state == 0 {
                 vec![(0, date)]
-            } else if *state == 1 {
-                vec![(0, date), (1, date)]
             } else {
-                return Ok(HttpResponse::BadRequest().finish());
+                vec![(0, date), (1, date)]
             };
 
             let mut penalty = Penalty {
                 id: 0, // Placeholder, actual ID will be set by the database
-                date: date,
+                date,
                 name: name.clone(),
                 state: *state,
-                history: history,
+                history,
                 detail: String::new(),
             };
-            let mut connection = crate::database::get_connection()?;
-            let transaction = connection.transaction()?;
-            penalty.insert(&transaction)?;
-            transaction.commit()?;
+            penalty.insert(transaction)?;
         }
-    }
 
-    {
-        let content = request
-            .penalties
-            .iter()
-            .enumerate()
-            .map(|(i, s)| format!("{}. {} [{}]", i, s.0, state_text(s.1)));
+        Ok(Some(channel))
+    })
+    .await?;
 
-        let message = once(format!("<t:{}:D>", now.timestamp()))
-            .chain(content)
-            .join("\n");
+    let Some(channel_penalty) = channel_penalty else {
+        return Ok(HttpResponse::ServiceUnavailable().finish());
+    };
 
-        discord::Receiver::ChannelId(channel_penalty)
-            .message(CreateMessage::new().content(message))
-            .await?;
-    }
+    let content = request
+        .penalties
+        .iter()
+        .enumerate()
+        .map(|(i, s)| format!("{}. {} [{}]", i, s.0, state_text(s.1)));
+
+    let message = once(format!("<t:{}:D>", now.timestamp()))
+        .chain(content)
+        .join("\n");
+
+    discord::Receiver::ChannelId(channel_penalty)
+        .message(CreateMessage::new().content(message))
+        .await?;
 
     Ok(HttpResponse::Ok().finish())
 }

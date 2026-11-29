@@ -1,4 +1,6 @@
-pub(crate) mod anonymous;
+// [DEPRECATED 2026-11] 匿名頻道功能已停用，檔案保留供日後參考，
+// 不再納入編譯。詳見 src/database/anonymous.rs。
+// pub(crate) mod anonymous;
 pub(crate) mod config;
 pub(crate) mod image;
 mod migration;
@@ -99,13 +101,7 @@ pub fn init() -> Result<(), ServerError> {
     const DATABASE: &str = "data/sqlite.db";
 
     // 初始化連接池管理器
-    let manager = SqliteConnectionManager::file(DATABASE).with_init(|c| {
-        // 使用 pragma_update 代替 execute，這樣就不會因為有回傳值而報錯
-        c.pragma_update(None, "busy_timeout", &"5000")?;
-        c.pragma_update(None, "journal_mode", &"WAL")?;
-        c.pragma_update(None, "synchronous", &"NORMAL")?; // 建議 WAL 模式搭配 NORMAL 效能更好
-        Ok(())
-    });
+    let manager = SqliteConnectionManager::file(DATABASE).with_init(configure_connection);
 
     let pool = Pool::builder()
         .max_size(10) // 最大同時連線數
@@ -125,15 +121,25 @@ pub fn init() -> Result<(), ServerError> {
     Ok(())
 }
 
+/// Per-connection SQLite pragmas shared by the pool and the tests.
+fn configure_connection(c: &mut Connection) -> rusqlite::Result<()> {
+    // 使用 pragma_update 代替 execute，這樣就不會因為有回傳值而報錯
+    c.pragma_update(None, "busy_timeout", &"5000")?;
+    c.pragma_update(None, "journal_mode", &"WAL")?;
+    c.pragma_update(None, "synchronous", &"NORMAL")?; // 建議 WAL 模式搭配 NORMAL 效能更好
+    // SQLite 預設不啟用外鍵約束，必須每條連線各自開啟。
+    c.pragma_update(None, "foreign_keys", &"ON")?;
+    Ok(())
+}
+
 pub fn backup_database() -> Result<Vec<u8>, ServerError> {
     let temp_file = NamedTempFile::new()?;
     let mut dst = Connection::open(temp_file.path())?;
     let src = get_connection()?;
-    Backup::new(&src, &mut dst)?.run_to_completion(
-        5,
-        std::time::Duration::from_millis(250),
-        None,
-    )?;
+    // Copy in large chunks and do not sleep between them. The old 5 pages /
+    // 250 ms pair added ~72 s for a 1436-page database; 1000 pages per step
+    // finishes in a few steps while the Busy/Locked retry loop still applies.
+    Backup::new(&src, &mut dst)?.run_to_completion(1000, std::time::Duration::ZERO, None)?;
     fs::read(temp_file.path()).map_err(ServerError::from)
 }
 
@@ -147,6 +153,18 @@ mod tests {
         let transaction = connection.transaction()?;
         migration::run_migration(&transaction)?;
         transaction.commit()?;
+
+        Ok(())
+    }
+
+    #[test]
+    fn configure_connection_enables_foreign_keys() -> Result<(), ServerError> {
+        let mut connection = Connection::open_in_memory()?;
+        configure_connection(&mut connection)?;
+
+        let foreign_keys: i64 =
+            connection.query_row("PRAGMA foreign_keys;", (), |row| row.get(0))?;
+        assert_eq!(foreign_keys, 1);
 
         Ok(())
     }

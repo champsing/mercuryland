@@ -1,3 +1,4 @@
+// [DEPRECATED 2026-11] 匿名頻道功能已停用，此 handler 不再註冊。
 use crate::{
     database::{self, anonymous::Anonymous},
     error::ServerError,

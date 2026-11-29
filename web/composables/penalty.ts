@@ -1,7 +1,9 @@
 import { BASE_URL } from "@/composables/utils";
 import penaltyStatus from "@assets/data/penalty_status.json";
 import api from "@composables/axios";
-import { computed, ref } from "vue";
+
+/** Rows per request. The list loads every page in the background. */
+export const PENALTY_PAGE_SIZE = 500;
 
 export interface PenItem {
     id: number;
@@ -36,43 +38,84 @@ export function stateColor(state: number, mode: "bg" | "text" | "raw"): string {
     return colors[mode][state] || colors[mode][0];
 }
 
-// ✅ 新增：純函數，專門用來替換 HTML 中的圖片相對路徑
+// ✅ 純函數，專門用來替換 HTML 中的圖片相對路徑，並補上延遲載入屬性
 export function formatDetailHtml(detailContent?: string): string {
     if (!detailContent) return "";
     const base = BASE_URL.replace(/\/$/, "");
     return detailContent.replace(
-        /src=(['"])(\/api\/image\/[^'"]+)\1/g,
-        (_match, quote, path) => `src=${quote}${base}${path}${quote}`,
+        /<img\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi,
+        (_match, raw: string) => {
+            const selfClosing = /\/\s*$/.test(raw);
+            let attributes = selfClosing ? raw.replace(/\/\s*$/, "") : raw;
+
+            attributes = attributes.replace(
+                /src=(['"])(\/api\/image\/[^'"]+)\1/,
+                (_src, quote, path) => `src=${quote}${base}${path}${quote}`,
+            );
+            // Require an attribute boundary so `data-loading=` / `data-decoding=`
+            // are not mistaken for the real attributes.
+            if (!/(^|\s)loading\s*=/i.test(attributes)) {
+                attributes = `${attributes.trimEnd()} loading="lazy"`;
+            }
+            if (!/(^|\s)decoding\s*=/i.test(attributes)) {
+                attributes = `${attributes.trimEnd()} decoding="async"`;
+            }
+
+            return `<img${attributes}${selfClosing ? " /" : ""}>`;
+        },
     );
 }
 
-// ✅ 新增：組合式函數，封裝獲取單筆資料與狀態
-export function usePenaltyDetail() {
-    const penalty = ref<PenItem | null>(null);
-    const isLoading = ref(false);
+export interface PenaltyPage {
+    items: PenItem[];
+    total: number | null;
+}
 
-    const renderedDetail = computed(() => {
-        return formatDetailHtml(penalty.value?.detail);
+/** Fetch one page of the archive. */
+export async function fetchPenaltyPage(
+    offset = 0,
+    limit = PENALTY_PAGE_SIZE,
+): Promise<PenaltyPage> {
+    const response = await api.get<PenItem[]>("/api/penalty/list", {
+        params: { limit, offset },
     });
 
-    const loadPenalty = async (id: number) => {
-        isLoading.value = true;
-        try {
-            const response = await api.get(`/api/penalty/detail/${id}`);
-            if (response.status === 200) {
-                penalty.value = response.data;
-            }
-        } catch (error) {
-            console.error("載入懲罰詳情失敗:", error);
-        } finally {
-            isLoading.value = false;
-        }
-    };
+    const items = response.data;
+    const totalHeader = response.headers?.["x-total-count"];
+    const total = totalHeader == null ? null : Number(totalHeader);
 
-    return {
-        penalty,
-        isLoading,
-        loadPenalty,
-        renderedDetail,
-    };
+    return { items, total };
+}
+
+/** Fetch a single penalty, including its full detail and history. */
+export async function fetchPenaltyDetail(id: number): Promise<PenItem> {
+    const response = await api.get<PenItem>(`/api/penalty/detail/${id}`);
+    return response.data;
+}
+
+/**
+ * Load the whole archive in pages so the response size stays bounded as the
+ * penalty table grows. `onPage` runs after every page, letting the caller
+ * render the first page while the rest keeps loading.
+ */
+export async function loadAllPenalties(
+    onPage: (items: PenItem[]) => void,
+    limit = PENALTY_PAGE_SIZE,
+): Promise<PenItem[]> {
+    let page = await fetchPenaltyPage(0, limit);
+    const items = [...page.items];
+    onPage(page.items);
+
+    while (
+        page.total === null
+            ? page.items.length === limit
+            : items.length < page.total
+    ) {
+        page = await fetchPenaltyPage(items.length, limit);
+        if (page.items.length === 0) break;
+        items.push(...page.items);
+        onPage(page.items);
+    }
+
+    return items;
 }

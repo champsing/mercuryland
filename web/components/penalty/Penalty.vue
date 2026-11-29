@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { useAuthState } from "@/composables/authState";
 import { notifyConnectionFailure } from "@/composables/connectionNotice";
-import { PenItem, stateString } from "@/composables/penalty";
+import { PenItem, loadAllPenalties, stateString } from "@/composables/penalty";
 import { samplePenalties, withDevSamples } from "@/composables/sampleData";
 import { nextTabIndex } from "@/composables/tabList";
 import { formatDate, parseDate } from "@/composables/utils";
-import api from "@composables/axios";
 import { useMediaQuery } from "@vueuse/core";
 import { computed, onMounted, ref } from "vue";
 import { VaDateInput, VaIcon, VaInput, VaSelect } from "vuestic-ui";
@@ -63,6 +62,9 @@ const valueByFinish = (option: { valueBy: number }) => option.valueBy;
 
 const penalties = ref<PenItem[]>([]);
 const listCount = ref(0);
+// The last load failed after the first page (or outright), so the list a row
+// came from no longer matches the server. Editing it could write to a stale id.
+const listStale = ref(false);
 
 const authState = useAuthState();
 const showActions = computed(() => authState.isAuthenticated);
@@ -102,15 +104,28 @@ const isMobile = useMediaQuery("(max-width: 767px)");
 const addPenaltyRef = ref<{ open: () => void } | null>(null);
 const setPenaltyRef = ref<{ open: (penalty: PenItem) => void } | null>(null);
 
+let loadToken = 0;
+
 async function loadPenData() {
+    const token = ++loadToken;
+    const loaded: PenItem[] = [];
     try {
-        const response = await api.get<PenItem[]>(`/api/penalty/list`);
-        penalties.value = withDevSamples(response.data, samplePenalties());
-        console.log("Penalty data loaded:", penalties.value);
+        await loadAllPenalties((page) => {
+            // A newer load started while this one was in flight; drop its pages.
+            if (token !== loadToken) return;
+            loaded.push(...page);
+            penalties.value = withDevSamples([...loaded], samplePenalties());
+        });
+        if (token !== loadToken) return;
+        listStale.value = false;
     } catch (error) {
+        if (token !== loadToken) return;
         console.error("Failed to load penalty data", error);
         notifyConnectionFailure();
+        // Keep whatever pages already rendered, but mark them stale so the
+        // admin can reload instead of editing an outdated id.
         penalties.value = withDevSamples(penalties.value, samplePenalties());
+        listStale.value = true;
     }
 }
 
@@ -288,6 +303,7 @@ onMounted(loadPenData);
                                 :dateRange="filterDate"
                                 :state="filterStatus"
                                 :search="filterSearch"
+                                :stale="listStale"
                                 v-model:sort-field="sortField"
                                 v-model:sort-direction="sortDirection"
                                 @updateState="

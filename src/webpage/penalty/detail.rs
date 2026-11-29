@@ -1,20 +1,15 @@
-use crate::{
-    database::{self, penalty::Penalty},
-    error::ServerError,
-};
+use crate::{database::penalty::Penalty, error::ServerError, webpage::with_transaction_value};
 use actix_web::{HttpResponse, Responder, get, web};
 
 #[get("/api/penalty/detail/{id}")]
 pub async fn handler(path: web::Path<i64>) -> Result<impl Responder, ServerError> {
     let id = path.into_inner();
 
-    let mut connection = database::get_connection()?;
-    let transaction = connection.transaction()?;
-    let penalty = match Penalty::by_id(id, &transaction)? {
-        Some(penalty) => penalty,
-        None => return Ok(HttpResponse::NotFound().finish()),
-    };
-    transaction.commit()?;
+    let penalty =
+        with_transaction_value(move |transaction| Penalty::by_id(id, transaction)).await?;
 
-    Ok(HttpResponse::Ok().json(penalty))
+    Ok(match penalty {
+        Some(penalty) => HttpResponse::Ok().json(penalty),
+        None => HttpResponse::NotFound().finish(),
+    })
 }

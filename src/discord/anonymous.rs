@@ -1,3 +1,5 @@
+// [DEPRECATED 2026-11] 匿名頻道功能已停用，此模組不再納入編譯。
+// 檔案保留供日後參考；/anonymous 指令與按鈕事件已從 bot 移除。
 use crate::{config::CONFIG, database::anonymous::Anonymous, error::ServerError};
 use chrono::Utc;
 use poise;

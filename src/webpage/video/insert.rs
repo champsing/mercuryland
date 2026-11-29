@@ -1,7 +1,7 @@
 use crate::{
-    database::{self, video::Video},
+    database::video::Video,
     error::ServerError,
-    webpage::auth,
+    webpage::{auth, with_transaction_value},
 };
 use actix_web::{HttpResponse, Responder, post, web};
 use chrono::NaiveDate;
@@ -39,16 +39,19 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         duration: request.duration,
     };
 
-    let mut connection = database::get_connection()?;
-    let transaction = connection.transaction()?;
+    let video = with_transaction_value(move |transaction| {
+        if Video::by_link(&video.link, transaction)?.is_some() {
+            return Ok(None);
+        }
 
-    if Video::by_link(&video.link, &transaction)?.is_some() {
-        transaction.rollback()?;
-        return Ok(HttpResponse::Conflict().finish());
-    }
+        video.insert(transaction)?;
 
-    video.insert(&transaction)?;
-    transaction.commit()?;
+        Ok(Some(video))
+    })
+    .await?;
 
-    Ok(HttpResponse::Ok().json(video))
+    Ok(match video {
+        Some(video) => HttpResponse::Ok().json(video),
+        None => HttpResponse::Conflict().finish(),
+    })
 }

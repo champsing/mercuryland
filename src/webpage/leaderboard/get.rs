@@ -1,14 +1,9 @@
-use crate::{
-    database::{self, user::User},
-    error::ServerError,
-};
+use crate::{database::user::User, error::ServerError, webpage::with_transaction_value};
 use actix_web::{HttpResponse, Responder, get};
 
 #[get("/api/leaderboard")]
 pub async fn handler() -> Result<impl Responder, ServerError> {
-    let mut connection = database::get_connection()?;
-    let transaction = connection.transaction()?;
-    let export = User::all(&transaction)?;
-    // println!("{:?}", export);
+    let export = with_transaction_value(User::all).await?;
+
     Ok(HttpResponse::Ok().json(export))
 }

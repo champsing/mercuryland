@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, nextTick } from "vue";
 import { VaButton, VaModal, VaSelect, VaAlert, VaIcon } from "vuestic-ui";
-import api from "@composables/axios";
 
-import { PenItem, stateString } from "@/composables/penalty";
+import { PenItem, loadAllPenalties, stateString } from "@/composables/penalty";
 import { Gavel } from "@vicons/tabler"; // 法槌 icon
 
 const props = defineProps<{
@@ -40,8 +39,7 @@ async function ensurePenaltiesLoaded() {
     try {
         isLoading.value = true;
         loadError.value = null;
-        const response = await api.get(`/api/penalty/list`);
-        penalties.value = response.data ?? [];
+        penalties.value = await loadAllPenalties(() => {});
     } catch (error) {
         console.error("Failed to load penalties", error);
         loadError.value = "載入懲罰列表失敗";
