@@ -33,6 +33,19 @@ pub enum Category {
 }
 
 impl Category {
+    /// Every category, in declaration order.
+    pub const ALL: [Category; 9] = [
+        Category::Auth,
+        Category::Penalty,
+        Category::Video,
+        Category::Image,
+        Category::Setting,
+        Category::Wheel,
+        Category::Coin,
+        Category::User,
+        Category::Vote,
+    ];
+
     /// The snake_case stem used in daily file names.
     pub fn file_stem(self) -> &'static str {
         match self {
@@ -45,6 +58,22 @@ impl Category {
             Category::Coin => "coin",
             Category::User => "user",
             Category::Vote => "vote",
+        }
+    }
+
+    /// Parse a category from its daily-file stem, e.g. `"penalty"`.
+    pub fn from_stem(stem: &str) -> Option<Category> {
+        match stem {
+            "auth" => Some(Category::Auth),
+            "penalty" => Some(Category::Penalty),
+            "video" => Some(Category::Video),
+            "image" => Some(Category::Image),
+            "setting" => Some(Category::Setting),
+            "wheel" => Some(Category::Wheel),
+            "coin" => Some(Category::Coin),
+            "user" => Some(Category::User),
+            "vote" => Some(Category::Vote),
+            _ => None,
         }
     }
 }

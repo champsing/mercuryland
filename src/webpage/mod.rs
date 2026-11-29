@@ -1,6 +1,7 @@
 // [DEPRECATED 2026-11] 匿名頻道功能已停用，檔案保留供日後參考，
 // 不再納入編譯。詳見 src/webpage/anonymous/。
 // pub mod anonymous;
+pub mod audit;
 pub mod auth;
 pub mod image;
 pub mod leaderboard;
@@ -90,6 +91,7 @@ pub async fn run() -> Result<(), ServerError> {
             .service(auth::login::login_handler)
             .service(auth::tick::handler)
             .service(auth::logout::handler)
+            .service(audit::list::handler)
             .service(wheel::submit::handler)
             .service(video::list::handler)
             .service(video::upload::handler)
