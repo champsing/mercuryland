@@ -1,4 +1,4 @@
-use super::{Claims, PRIVATE_KEY, verify};
+use super::{Claims, PRIVATE_KEY, claims_from_token};
 use crate::error::ServerError;
 use actix_web::{HttpResponse, Responder, post, web};
 use jwt::SignWithKey;
@@ -14,14 +14,15 @@ struct Request {
 pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, ServerError> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
 
-    if verify(&request.token) {
-        let claims = Claims {
-            iat: now,
-            exp: now + 3600,
-        };
-        let token = claims.sign_with_key(&*PRIVATE_KEY)?;
-        Ok(HttpResponse::Ok().body(token))
-    } else {
-        Ok(HttpResponse::Forbidden().finish())
-    }
+    let Some(claims) = claims_from_token(&request.token) else {
+        return Ok(HttpResponse::Forbidden().finish());
+    };
+
+    let refreshed = Claims {
+        iat: now,
+        exp: now + 3600,
+        discord_id: claims.discord_id,
+    };
+    let token = refreshed.sign_with_key(&*PRIVATE_KEY)?;
+    Ok(HttpResponse::Ok().body(token))
 }

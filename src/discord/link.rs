@@ -1,4 +1,5 @@
 use crate::{
+    audit::{self, Actor, AuditRecord, Category},
     coin::youtube::User,
     database::{self},
     discord,
@@ -99,10 +100,19 @@ pub async fn link(ctx: super::Context<'_>) -> Result<(), ServerError> {
 
         let _ = match User::by_youtube(channel, &transaction) {
             Ok(Some(mut r)) => {
+                let before = r.clone();
                 r.discord = Some(author.id.get());
                 r.updated_at = Utc::now();
                 r.update(&transaction)?;
                 transaction.commit()?;
+
+                audit::record(
+                    AuditRecord::new(Category::User, Actor::discord(author.id.get()), "user.link")
+                        .target("user", r.id)
+                        .before(&before)
+                        .after(&r)
+                        .source("discord:/link"),
+                );
             }
             Ok(None) => no_channel_found = true,
             Err(_) => return Err(String::from("Database error.").into()),
@@ -150,10 +160,23 @@ pub async fn unlink(ctx: super::Context<'_>) -> Result<(), ServerError> {
 
         let _ = match User::by_discord(ctx.author().id.get().to_string(), &transaction) {
             Ok(Some(mut r)) => {
+                let before = r.clone();
                 r.discord = None;
                 r.updated_at = Utc::now();
                 r.update(&transaction)?;
                 transaction.commit()?;
+
+                audit::record(
+                    AuditRecord::new(
+                        Category::User,
+                        Actor::discord(ctx.author().id.get()),
+                        "user.unlink",
+                    )
+                    .target("user", r.id)
+                    .before(&before)
+                    .after(&r)
+                    .source("discord:/unlink"),
+                );
             }
             Ok(None) => id_not_found = true,
             Err(_) => return Err(String::from("Account not yet linked").into()),

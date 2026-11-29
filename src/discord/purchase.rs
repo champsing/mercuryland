@@ -1,3 +1,4 @@
+use crate::audit::{self, Actor, AuditRecord, Category};
 use crate::coin::command::CoinCommandManager;
 use crate::coin::youtube::User;
 use crate::database::{config::Config, get_connection, user::User as CoinUser};
@@ -92,6 +93,7 @@ pub async fn booster(
         }
         let now = chrono::Utc::now();
         let due = now.checked_add_days(Days::new(3)).unwrap();
+        let before = record.clone();
 
         record.coin -= cost;
         record.updated_at = now;
@@ -103,6 +105,25 @@ pub async fn booster(
         );
 
         transaction.commit()?;
+
+        audit::record(
+            AuditRecord::new(
+                Category::Coin,
+                Actor::discord(author.id.get()),
+                "coin.purchase_booster",
+            )
+            .target("user", record.id)
+            .before(&before)
+            .after(&record)
+            .amount(-cost)
+            .balance(record.coin)
+            .source("discord:/purchase booster")
+            .extra(serde_json::json!({
+                "amp": amp,
+                "cost": cost,
+                "channel_id": channel_coin,
+            })),
+        );
 
         (
             CommandReply::Success,
@@ -319,6 +340,7 @@ pub async fn overtime(
 
         let now = chrono::Utc::now();
         let due = now.checked_add_days(Days::new(3)).unwrap();
+        let before = record.clone();
 
         record.coin -= cost;
         record.updated_at = now;
@@ -330,6 +352,26 @@ pub async fn overtime(
         );
 
         transaction.commit()?;
+
+        audit::record(
+            AuditRecord::new(
+                Category::Coin,
+                Actor::discord(author_id),
+                "coin.purchase_overtime",
+            )
+            .target("user", record.id)
+            .before(&before)
+            .after(&record)
+            .amount(-cost)
+            .balance(record.coin)
+            .source("discord:/purchase overtime")
+            .extra(serde_json::json!({
+                "hours": hours,
+                "content": &content,
+                "cost": cost,
+                "channel_id": channel_coin,
+            })),
+        );
 
         (
             CommandReply::Success,

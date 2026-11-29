@@ -38,6 +38,7 @@ pub static CFG_YOUTUBE_TOKEN: LazyLock<ApplicationSecret> = LazyLock::new(|| {
 pub struct AuthCode {
     pub code: String,
     pub expires_at: DateTime<Utc>,
+    pub discord_id: u64,
 }
 
 pub static AUTH_CODE: LazyLock<RwLock<Vec<AuthCode>>> = LazyLock::new(|| RwLock::new(Vec::new()));

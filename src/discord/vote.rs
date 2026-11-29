@@ -1,3 +1,4 @@
+use crate::audit::{self, Actor, AuditRecord, Category};
 use crate::database::config::Config;
 use crate::database::get_connection;
 use crate::{config::CONFIG, error::ServerError};
@@ -48,9 +49,20 @@ fn update_vote_message_id(new_id: u64) -> Result<(), ServerError> {
 
     let transaction = connection.transaction()?; // 開啟寫入事務
 
-    Config::MessageVote.set(new_id.to_string(), &transaction)?;
+    let before = Config::MessageVote.get(&transaction)?;
+    let after = new_id.to_string();
+    Config::MessageVote.set(after.clone(), &transaction)?;
 
     transaction.commit()?; // 提交寫入
+
+    // This helper has no Discord context, so the actor is the vote subsystem.
+    audit::record(
+        AuditRecord::new(Category::Vote, Actor::system("vote"), "vote.message_id_set")
+            .before_opt(before.as_ref())
+            .after(&after)
+            .source("discord:/vote"),
+    );
+
     Ok(())
 }
 

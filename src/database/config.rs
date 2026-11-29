@@ -21,6 +21,17 @@ enum ConfigIden {
 }
 
 impl Config {
+    /// Stable snake_case identifier used in audit records.
+    pub fn key(self) -> &'static str {
+        match self {
+            Config::ChannelPenalty => "channel_penalty",
+            Config::ChannelCoin => "channel_coin",
+            Config::ChannelVote => "channel_vote",
+            Config::MessageVote => "message_vote",
+            Config::YoutubeChannelId => "youtube_channel_id",
+        }
+    }
+
     pub fn get(&self, transaction: &Transaction) -> Result<Option<String>, ServerError> {
         let (query, values) = Query::select()
             .columns([ConfigIden::Text])
@@ -104,5 +115,14 @@ mod tests {
         assert!(result.is_none());
         tran.finish()?;
         Ok(())
+    }
+
+    #[test]
+    fn key_is_stable_snake_case() {
+        assert_eq!(Config::ChannelPenalty.key(), "channel_penalty");
+        assert_eq!(Config::ChannelCoin.key(), "channel_coin");
+        assert_eq!(Config::ChannelVote.key(), "channel_vote");
+        assert_eq!(Config::MessageVote.key(), "message_vote");
+        assert_eq!(Config::YoutubeChannelId.key(), "youtube_channel_id");
     }
 }

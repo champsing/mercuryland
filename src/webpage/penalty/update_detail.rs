@@ -1,6 +1,7 @@
+use crate::audit::{Actor, AuditRecord, Category};
 use crate::database::penalty::Penalty;
 use crate::error::ServerError;
-use crate::webpage::{auth, with_transaction_value};
+use crate::webpage::{auth, with_transaction_value_audited};
 use actix_web::{HttpResponse, Responder, post, web};
 use serde::Deserialize;
 
@@ -19,14 +20,29 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         return Ok(HttpResponse::Forbidden().finish());
     }
 
-    let updated = with_transaction_value(move |transaction| {
+    let actor = auth::claims_from_token(&request.token)
+        .map(|claims| Actor::admin(claims.discord_id))
+        .unwrap_or_else(Actor::anonymous);
+
+    let updated = with_transaction_value_audited(move |transaction| {
         let Some(mut penalty) = Penalty::by_id(request.id, transaction)? else {
-            return Ok(false);
+            return Ok((false, Vec::new()));
         };
+        let original = penalty.clone();
 
         penalty.detail = request.detail;
 
-        Ok(penalty.update_detail(transaction)? > 0)
+        if penalty.update_detail(transaction)? == 0 {
+            return Ok((false, Vec::new()));
+        }
+
+        let record = AuditRecord::new(Category::Penalty, actor, "penalty.update_detail")
+            .target("penalty", penalty.id)
+            .before(&original)
+            .after(&penalty)
+            .source("web:/api/penalty/detail/update");
+
+        Ok((true, vec![record]))
     })
     .await?;
 

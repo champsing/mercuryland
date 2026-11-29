@@ -1,6 +1,7 @@
 // [DEPRECATED 2026-11] 匿名頻道功能已停用，檔案保留供日後參考，
 // 不再納入編譯。詳見 src/webpage/anonymous/。
 // pub mod anonymous;
+pub mod audit;
 pub mod auth;
 pub mod image;
 pub mod leaderboard;
@@ -35,6 +36,33 @@ where
     .await
 }
 
+/// Run a blocking SQLite transaction like [`with_transaction_value`], but also
+/// write the audit records the closure produced after a successful commit.
+///
+/// The closure builds records while before/after data is still available;
+/// records are emitted inside the blocking pool only once the commit succeeds.
+pub async fn with_transaction_value_audited<T, F>(f: F) -> Result<T, ServerError>
+where
+    F: FnOnce(
+            &rusqlite::Transaction<'_>,
+        ) -> Result<(T, Vec<crate::audit::AuditRecord>), ServerError>
+        + Send
+        + 'static,
+    T: Send + 'static,
+{
+    run_blocking(move || {
+        let mut connection = crate::database::get_connection()?;
+        let transaction = connection.transaction()?;
+        let (value, records) = f(&transaction)?;
+        transaction.commit()?;
+        for record in records {
+            crate::audit::record(record);
+        }
+        Ok(value)
+    })
+    .await
+}
+
 /// Run an arbitrary blocking task (for example a database backup) off the
 /// actix worker thread.
 pub async fn run_blocking<T, F>(f: F) -> Result<T, ServerError>
@@ -62,6 +90,8 @@ pub async fn run() -> Result<(), ServerError> {
             .service(ping::handler)
             .service(auth::login::login_handler)
             .service(auth::tick::handler)
+            .service(auth::logout::handler)
+            .service(audit::list::handler)
             .service(wheel::submit::handler)
             .service(video::list::handler)
             .service(video::upload::handler)

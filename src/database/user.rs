@@ -40,7 +40,7 @@ impl TryFrom<&Row<'_>> for User {
 }
 
 impl User {
-    pub fn insert(&self, transaction: &Transaction) -> Result<(), ServerError> {
+    pub fn insert(&mut self, transaction: &Transaction) -> Result<(), ServerError> {
         let (query, values) = Query::insert()
             .into_table(UserIden::Table)
             .columns([
@@ -59,6 +59,7 @@ impl User {
             ])?
             .build_rusqlite(SqliteQueryBuilder);
         transaction.execute(&query, &*values.as_params())?;
+        self.id = transaction.last_insert_rowid();
 
         Ok(())
     }
@@ -171,8 +172,8 @@ mod tests {
         tran.commit()?;
 
         let tran = conn.transaction()?;
-        let user = User {
-            id: 1,
+        let mut user = User {
+            id: 0,
             youtube: String::from("test_id"),
             discord: None,
             coin: 0,
@@ -180,6 +181,7 @@ mod tests {
             updated_at: Utc::now(),
         };
         user.insert(&tran)?;
+        assert_eq!(user.id, 1, "insert must populate the autoincrement id");
         tran.commit()?;
 
         Ok(())

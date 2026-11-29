@@ -4,6 +4,7 @@ use tokio::signal;
 #[tokio::main] // 使用 tokio 提供的 macro
 async fn main() -> Result<(), ServerError> {
     env_logger::init();
+    mercury_land::audit::init();
     mercury_land::database::init()?;
 
     println!("======== server starting! ========");

@@ -2,15 +2,8 @@
 import { ref } from "vue";
 // 這裡改為 import 你配置了攔截器的 axios 實例
 import api from "@composables/axios";
-import {
-    VaButton,
-    VaCard,
-    VaCardContent,
-    VaCardTitle,
-    VaIcon,
-    VaInput,
-    VaModal,
-} from "vuestic-ui";
+import { VaIcon, VaInput, VaModal } from "vuestic-ui";
+import SettingCard from "./SettingCard.vue";
 
 const showPenaltyChannelModal = ref(false);
 const showCoinChannelModal = ref(false);
@@ -20,6 +13,9 @@ const penaltyChannel = ref("");
 const coinChannel = ref("");
 const voteChannel = ref("");
 const voteMessage = ref("");
+
+const pillClass =
+    "inline-flex w-full items-center justify-start gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-zinc-200 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60";
 
 // --- 懲罰頻道 ---
 async function openPenaltyChannelModal() {
@@ -103,45 +99,45 @@ async function saveVoteConfig() {
 </script>
 
 <template>
-    <VaCard class="rounded-xl border border-zinc-700">
-        <VaCardTitle
-            class="px-6 pt-6 !text-xl font-medium text-zinc-200 justify-center"
-        >
-            頻道與訊息
-        </VaCardTitle>
-        <VaCardContent class="px-6 pb-6 text-sm text-zinc-300">
-            <div class="grid grid-cols-2 gap-4">
-                <VaButton
-                    preset="primary"
-                    color="info"
-                    @click="openPenaltyChannelModal"
-                >
-                    <VaIcon name="chat" class="mr-1" />
-                    懲罰頻道
-                </VaButton>
-                <VaButton
-                    preset="primary"
-                    color="info"
-                    @click="openCoinChannelModal"
-                >
-                    <VaIcon name="currency_exchange" class="mr-1" />
-                    交易所頻道
-                </VaButton>
-                <VaButton
-                    preset="primary"
-                    color="info"
-                    @click="openVoteConfigModal"
-                >
-                    <VaIcon name="how_to_vote" class="mr-1" />
-                    投票頻道與訊息
-                </VaButton>
-            </div>
-        </VaCardContent>
-    </VaCard>
+    <SettingCard
+        title="頻道與訊息"
+        description="設定 Discord 懲罰頻道、交易所頻道與投票訊息。"
+    >
+        <div class="flex flex-col gap-2">
+            <button
+                type="button"
+                :class="pillClass"
+                @click="openPenaltyChannelModal"
+            >
+                <VaIcon name="chat" size="small" aria-hidden="true" />
+                懲罰頻道
+            </button>
+            <button
+                type="button"
+                :class="pillClass"
+                @click="openCoinChannelModal"
+            >
+                <VaIcon
+                    name="currency_exchange"
+                    size="small"
+                    aria-hidden="true"
+                />
+                交易所頻道
+            </button>
+            <button
+                type="button"
+                :class="pillClass"
+                @click="openVoteConfigModal"
+            >
+                <VaIcon name="how_to_vote" size="small" aria-hidden="true" />
+                投票頻道與訊息
+            </button>
+        </div>
+    </SettingCard>
 
     <VaModal
-        aria-label="懲罰頻道設定"
         v-model="showPenaltyChannelModal"
+        aria-label="懲罰頻道設定"
         @ok="savePenaltyChannel"
         ok-text="保存"
         cancel-text="取消"
@@ -151,8 +147,8 @@ async function saveVoteConfig() {
     </VaModal>
 
     <VaModal
-        aria-label="交易所頻道設定"
         v-model="showCoinChannelModal"
+        aria-label="交易所頻道設定"
         @ok="saveCoinChannel"
         ok-text="保存"
         cancel-text="取消"
@@ -162,8 +158,8 @@ async function saveVoteConfig() {
     </VaModal>
 
     <VaModal
-        aria-label="投票頻道與訊息設定"
         v-model="showVoteConfigModal"
+        aria-label="投票頻道與訊息設定"
         @ok="saveVoteConfig"
         ok-text="保存"
         cancel-text="取消"

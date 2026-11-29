@@ -3,15 +3,20 @@ import NotFound from "@components/NotFound.vue";
 import Penalty from "@components/penalty/Penalty.vue";
 import Server from "@components/server/Server.vue";
 import Vod from "@components/vod/Vod.vue";
-import { createRouter, createWebHistory } from "vue-router";
+import {
+    createRouter,
+    createWebHistory,
+    type RouteRecordRaw,
+} from "vue-router";
 import Privacy from "./components/law/Privacy.vue";
 import ToS from "./components/law/ToS.vue";
 import Leaderboard from "./components/Leaderboard.vue";
+import Audit from "./components/setting/Audit.vue";
 import Setting from "./components/setting/Setting.vue";
 import Welcome from "./components/welcome/Welcome.vue";
 import Wheel from "./components/wheel/Wheel.vue";
 
-const routes = [
+const routes: RouteRecordRaw[] = [
     { path: "/", component: Welcome },
     { path: "/server", component: Server },
     { path: "/vod", component: Vod },
@@ -21,7 +26,10 @@ const routes = [
     { path: "/tos", component: ToS },
     { path: "/privacy", component: Privacy },
     { path: "/leaderboard", component: Leaderboard },
-    { path: "/setting", component: Setting },
+    { path: "/settings", component: Setting },
+    { path: "/settings/audit", component: Audit },
+    // Old links/bookmarks keep working after the settings path changed.
+    { path: "/setting", redirect: "/settings" },
     // Anything else gets the 404 page instead of a blank router-view.
     { path: "/:pathMatch(.*)*", component: NotFound },
 ];

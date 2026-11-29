@@ -1,4 +1,5 @@
 use crate::{
+    audit::{self, Actor, AuditRecord, Category},
     config::CONFIG,
     database::{self, user::User as CoinUser},
     error::ServerError,
@@ -12,16 +13,32 @@ pub async fn give(
     amount: i64,
 ) -> Result<(), ServerError> {
     if CONFIG.discord.admin.contains(&ctx.author().id.get()) {
+        let admin_id = ctx.author().id.get();
         let mut display = String::new();
+        let mut audit_payload: Option<(CoinUser, CoinUser)> = None;
         {
             let mut connection = database::get_connection()?;
             let transaction = connection.transaction()?;
             if let Some(mut u) = CoinUser::by_youtube(channel.clone(), &transaction)? {
+                let before = u.clone();
                 display = u.display.clone();
                 u.coin += amount;
                 u.update(&transaction)?;
+                audit_payload = Some((before, u));
             }
             transaction.commit()?;
+
+            if let Some((before, after)) = audit_payload {
+                audit::record(
+                    AuditRecord::new(Category::Coin, Actor::discord(admin_id), "coin.adjust")
+                        .target("user", after.id)
+                        .before(&before)
+                        .after(&after)
+                        .amount(amount)
+                        .balance(after.coin)
+                        .source("discord:/give"),
+                );
+            }
         }
         ctx.say(format!(
             "成功给 {} (`{}`) 添加了 {} 水星币",
