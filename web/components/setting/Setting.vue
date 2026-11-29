@@ -57,7 +57,7 @@ document.title = "系統設定 - 水星人的夢幻樂園";
             </div>
             <div
                 v-else
-                class="grid grid-cols-1 gap-4 pb-6 md:grid-cols-2 xl:grid-cols-3"
+                class="grid grid-cols-1 gap-2 pb-6 md:grid-cols-2 lg:grid-cols-3 [&>.va-modal-entry]:hidden"
             >
                 <Channels />
                 <Backup />
