@@ -41,7 +41,7 @@ Run backend and frontend in two terminals during local dev; the frontend auto-ta
 
 Single tokio binary (`src/main.rs`) runs three tasks; on error each logs and restarts after 60s; Ctrl+C triggers graceful shutdown:
 
-1. **`webpage::run`** — actix-web API on :8080, 24 routes under `/api`, CORS allowlist `localhost:5173` + `mercuryland.pp.ua`.
+1. **`webpage::run`** — actix-web API on :8080, 25 routes under `/api`, CORS allowlist `localhost:5173` + `mercuryland.pp.ua`.
 2. **`discord::run`** — poise/serenity bot, slash commands (all Traditional Chinese).
 3. **`youtube::run`** — YouTube live-chat listener, polls every 60s, awards Mercury Coin.
 
@@ -52,8 +52,8 @@ Source layout:
 - `src/coin/` — Mercury Coin rules and chat-command handling.
 - `src/discord/`, `src/youtube/` — bot and live-chat listener.
 - `src/config.rs`, `src/error.rs`, `src/lib.rs` — config, error type, module root.
-- `src/audit.rs` — thread-safe JSONL audit writer; one daily file per category under `AUDIT_LOG_DIR` (default `logs`).
-- `web/` — SPA: `router.ts` (10 routes plus a catch-all 404 page), `components/` (per-feature folders), `composables/`, `assets/data/` (static JSON).
+- `src/audit.rs` — thread-safe JSONL audit writer; one daily file per category under `AUDIT_LOG_DIR` (default `logs`). The read-only viewer API (`GET /api/audit/list`) is admin-only and reads `AUDIT_LOG_DIR`.
+- `web/` — SPA: `router.ts` (11 page routes, a `/setting` → `/settings` backward-compatible redirect, and a catch-all 404 page; `/settings/audit` is an admin-only audit viewer reached from the settings page and not in the main nav), `components/` (per-feature folders), `composables/`, `assets/data/` (static JSON).
 
 ## Conventions
 

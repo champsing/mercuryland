@@ -16,7 +16,7 @@
 
 後端是一個 **Rust** 二進位檔（edition 2024），在 tokio 執行環境中並行運行三個任務：
 
-1. **Web API**：actix-web，監聽 `0.0.0.0:8080`，提供 24 條已註冊的 `/api` 路由。
+1. **Web API**：actix-web，監聽 `0.0.0.0:8080`，提供 25 條已註冊的 `/api` 路由。
 2. **Discord 機器人**：poise / serenity，提供 10 個頂層斜線指令（含子指令共 20 個）。
 3. **YouTube 監聽器**：每 60 秒檢查直播狀態，透過 YouTube Data API v3 讀取聊天室並即時計幣。
 
@@ -74,7 +74,7 @@
 |  webpage::run |  |  discord::run  |  |    youtube::run     |
 |  actix-web 4  |  | poise/serenity |  | YouTube Data API v3 |
 |  HTTP :8080   |  |  10 個頂層指令  |  | 直播聊天室監聽 (60s)  |
-|  24 條 API    |  |  20 個含子指令  |  | 水星幣即時計幣       |
+|  25 條 API    |  |  20 個含子指令  |  | 水星幣即時計幣       |
 +---------------+  +----------------+  +---------------------+
 ```
 
@@ -200,15 +200,17 @@
 - 依水星幣餘額由高到低排序，前三名以頒獎台呈現，其餘列為表格。
 - 可手動重新整理；頁面顯示按讚暱稱、YouTube 頻道、水星幣與最後更新時間。
 
-### 管理設定（`/setting`）
+### 管理設定（`/settings`）
 
-僅在管理員登入後可操作，頁面包含三張卡片：
+僅在管理員登入後可操作。頁面改以玻璃質感的 `SettingCard` 卡片呈現，包含三張卡片，右上角另有「稽核紀錄」按鈕可前往稽核紀錄頁：
 
 | 卡片       | 功能                                                   |
 | ---------- | ------------------------------------------------------ |
 | 資料庫備份 | 透過 SQLite Backup API 產生備份並下載                  |
 | 頻道設定   | 讀寫 `config` 表中的五個 Discord／YouTube 設定值       |
 | 匿名頻道   | **已停用**（設定頁保留灰色停用卡片；後端模組不再編譯） |
+
+管理設定頁使用新的玻璃卡片版面（`SettingCard`），在手機上會自動堆疊為單欄。右上角的「稽核紀錄」按鈕會開啟 `/settings/audit`（不在主導覽列中）；該頁提供日期、分類、Actor 與 Action 篩選，可展開單筆紀錄檢視變更前後的 JSON 內容，並以每次 100 筆分頁載入、「載入更多」續讀。此頁僅限管理員使用。
 
 ### 其他頁面
 
@@ -220,21 +222,22 @@
 
 ## 前端頁面
 
-| 路由           | 頁面        | 說明                               |
-| -------------- | ----------- | ---------------------------------- |
-| `/`            | Welcome     | 五張投影片的歡迎頁                 |
-| `/server`      | Server      | 加入伺服／法規與資料／地圖檔       |
-| `/vod`         | VOD         | 直播隨選、TAG 篩選與時數計算       |
-| `/penalty`     | Penalty     | 列表／統計／圖例                   |
-| `/contact`     | Contact     | 聯絡我們                           |
-| `/wheel`       | Wheel       | 加權幸運轉盤                       |
-| `/tos`         | ToS         | 服務條款                           |
-| `/privacy`     | Privacy     | 隱私權政策                         |
-| `/leaderboard` | Leaderboard | 水星幣排行與前三名頒獎台           |
-| `/setting`     | Setting     | 管理員設定（導覽列僅在登入後顯示） |
-| 其他路徑       | NotFound    | `/:pathMatch(.*)*` 的 404 頁面     |
+| 路由              | 頁面        | 說明                                                 |
+| ----------------- | ----------- | ---------------------------------------------------- |
+| `/`               | Welcome     | 五張投影片的歡迎頁                                   |
+| `/server`         | Server      | 加入伺服／法規與資料／地圖檔                         |
+| `/vod`            | VOD         | 直播隨選、TAG 篩選與時數計算                         |
+| `/penalty`        | Penalty     | 列表／統計／圖例                                     |
+| `/contact`        | Contact     | 聯絡我們                                             |
+| `/wheel`          | Wheel       | 加權幸運轉盤                                         |
+| `/tos`            | ToS         | 服務條款                                             |
+| `/privacy`        | Privacy     | 隱私權政策                                           |
+| `/leaderboard`    | Leaderboard | 水星幣排行與前三名頒獎台                             |
+| `/settings`       | Setting     | 管理員設定（導覽列僅在登入後顯示）                   |
+| `/settings/audit` | Audit       | 稽核紀錄頁，管理員，從設定頁的按鈕進入，不在主導覽列 |
+| 其他路徑          | NotFound    | `/:pathMatch(.*)*` 的 404 頁面                       |
 
-> 路由定義在 `web/router.ts`，共 10 個頁面路由加 1 個 catch-all。
+> 路由定義在 `web/router.ts`，共 11 個頁面路由，另有 `/setting` → `/settings` 的重新導向與 1 個 catch-all。
 
 ---
 
@@ -302,7 +305,13 @@
 | POST | `/api/image/upload`     | 以 multipart 上傳圖片  | 管理員 |
 | GET  | `/api/image/get/{name}` | 依 UUIDv5 名稱取得圖片 | 公開   |
 
-> 已註冊路由共 **24 條**。管理員判定方式：後端解碼 JWT 取得 Discord 使用者 ID，與 `data/config.json` 的 `discord.admin` 清單比對。
+### 稽核
+
+| 方法 | 路徑              | 說明                                                                                   | 權限   |
+| ---- | ----------------- | -------------------------------------------------------------------------------------- | ------ |
+| GET  | `/api/audit/list` | 稽核日誌列表（`?date=&category=&actor=&action=&limit=&offset=`，回傳 `X-Total-Count`） | 管理員 |
+
+> 已註冊路由共 **25 條**。管理員判定方式：後端解碼 JWT 取得 Discord 使用者 ID，與 `data/config.json` 的 `discord.admin` 清單比對。
 
 ---
 
@@ -734,7 +743,7 @@ compose 片段：
 mercuryland/
 ├── web/                              # Vue 3 前端
 │   ├── main.ts                       # 應用程式進入點（Vuestic、router、全域樣式）
-│   ├── router.ts                     # 10 個頁面路由 + 1 個 404 catch-all
+│   ├── router.ts                     # 11 個頁面路由、/setting → /settings 重新導向、1 個 404 catch-all
 │   ├── App.vue                       # 導覽列、登入、footer 與 router-view
 │   ├── Leaderboard.vue               # 水星排行（前 50 名、前三名頒獎台）
 │   ├── NotFound.vue                  # 404 頁面
@@ -748,7 +757,7 @@ mercuryland/
 │   │   ├── penalty/                  # 懲罰頁、列表、詳情、時間軸、編輯器
 │   │   │   └── tabs/                 # 列表最新懲罰／統計／圖表／圖例分頁
 │   │   ├── wheel/                    # 幸運轉盤與 Spinner
-│   │   ├── setting/                  # 備份、頻道設定、匿名頻道紀錄
+│   │   ├── setting/                  # 設定頁、SettingCard、稽核紀錄頁（Audit）
 │   │   ├── login/                    # 管理員登入／登出
 │   │   ├── contact/                  # 聯絡我們
 │   │   └── law/                      # 服務條款、隱私權政策
@@ -764,7 +773,7 @@ mercuryland/
 │   ├── error.rs                      # ServerError
 │   ├── audit.rs                      # JSONL 稽核日誌寫入器（每日依分類分檔）
 │   ├── webpage/                      # actix-web API
-│   │   ├── mod.rs                    # 23 條路由註冊、CORS、匿名快取啟動
+│   │   ├── mod.rs                    # 25 條路由註冊、CORS、匿名快取啟動
 │   │   ├── auth/                     # login、tick、JWT 驗證
 │   │   ├── wheel/                    # submit（update.rs 未編譯）
 │   │   ├── video/                    # VOD CRUD、metadata、批次上傳
