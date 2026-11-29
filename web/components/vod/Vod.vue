@@ -95,6 +95,12 @@ const tagList = computed(() =>
 // leaves the footer actions below the fold.
 const pageRef = ref<HTMLElement | null>(null);
 const filteredCount = ref(0);
+
+// The list tab reports its filtered count; the hours and statistics tabs show
+// the unfiltered archive, so they count every loaded VOD.
+const displayCount = computed(() =>
+    activeTab.value === "list" ? filteredCount.value : vodData.value.length,
+);
 const setVodRef = ref<{ open: (vod: VodItem) => void } | null>(null);
 const addVodRef = ref<{ open: () => void } | null>(null);
 
@@ -161,14 +167,13 @@ const handleEditVod = (vod: VodItem) => {
                     直播隨選
                 </h1>
                 <p
-                    v-if="activeTab === 'list'"
                     class="flex shrink-0 items-center gap-1 whitespace-nowrap text-sm text-zinc-400"
                 >
                     <span>共</span>
                     <span
                         class="text-base font-bold leading-none text-zinc-100 tabular-nums"
                     >
-                        {{ filteredCount }}
+                        {{ displayCount }}
                     </span>
                     <span>筆直播</span>
                 </p>
@@ -209,7 +214,7 @@ const handleEditVod = (vod: VodItem) => {
                 </div>
                 <Rule class="max-lg:ml-auto" />
                 <button
-                    v-if="showActions"
+                    v-if="showActions && activeTab === 'list'"
                     type="button"
                     class="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-white/10 bg-[#5bc6a1] px-3 text-sm font-medium text-zinc-900 transition-colors hover:bg-[#3db088] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60 lg:ml-auto lg:px-4"
                     aria-label="新增直播"
