@@ -1,9 +1,8 @@
 use crate::database::config::Config;
 use crate::error::ServerError;
-use crate::webpage::auth;
+use crate::webpage::{auth, with_transaction_value};
 use actix_web::{HttpRequest, HttpResponse, Responder, get, web};
 use serde::Deserialize;
-use serde_json;
 
 #[derive(Debug, Deserialize)]
 pub struct Query {
@@ -19,17 +18,23 @@ pub async fn handler(
         return Ok(HttpResponse::Forbidden().finish());
     }
 
-    let mut connection = crate::database::get_connection()?;
-    let transaction = connection.transaction()?;
+    let id = query.id;
+    let value = with_transaction_value(move |transaction| {
+        let config = match id {
+            0 => Config::ChannelPenalty,
+            1 => Config::ChannelCoin,
+            2 => Config::ChannelVote,
+            3 => Config::MessageVote,
+            4 => Config::YoutubeChannelId,
+            _ => return Ok(None),
+        };
 
-    let config = match query.id {
-        0 => Config::ChannelPenalty,
-        1 => Config::ChannelCoin,
-        2 => Config::ChannelVote,
-        3 => Config::MessageVote,
-        4 => Config::YoutubeChannelId,
-        _ => return Ok(HttpResponse::BadRequest().finish()),
-    };
-    let value = config.get(&transaction)?;
-    Ok(HttpResponse::Ok().json(serde_json::json!({ "value": value })))
+        Ok(Some(config.get(transaction)?))
+    })
+    .await?;
+
+    Ok(match value {
+        Some(value) => HttpResponse::Ok().json(serde_json::json!({ "value": value })),
+        None => HttpResponse::BadRequest().finish(),
+    })
 }

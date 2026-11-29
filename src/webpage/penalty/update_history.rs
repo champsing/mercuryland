@@ -1,8 +1,12 @@
-use crate::{
-    database::{self, penalty::Penalty},
-    error::ServerError,
-    webpage::auth,
-};
+use crate::database::penalty::Penalty;
+use crate::error::ServerError;
+use crate::webpage::{auth, with_transaction_value};
+
+enum UpdateOutcome {
+    Updated,
+    BadRequest,
+    NotFound,
+}
 use actix_web::{HttpResponse, Responder, post, web};
 use chrono::NaiveDate;
 use serde::Deserialize;
@@ -22,39 +26,40 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         return Ok(HttpResponse::Forbidden().finish());
     }
 
-    let mut connection = database::get_connection()?;
-    let transaction = connection.transaction()?;
+    let outcome = with_transaction_value(move |transaction| {
+        let Some(mut penalty) = Penalty::by_id(request.id, transaction)? else {
+            return Ok(UpdateOutcome::NotFound);
+        };
 
-    let mut penalty = match Penalty::by_id(request.id, &transaction)? {
-        Some(penalty) => penalty,
-        None => return Ok(HttpResponse::NotFound().finish()),
-    };
-
-    // Validate history: must be sorted by date
-    if !request.history.is_empty() {
-        for i in 1..request.history.len() {
-            if request.history[i - 1].1 > request.history[i].1 {
-                return Ok(HttpResponse::BadRequest().finish());
+        // Validate history: must be sorted by date
+        if !request.history.is_empty() {
+            for i in 1..request.history.len() {
+                if request.history[i - 1].1 > request.history[i].1 {
+                    return Ok(UpdateOutcome::BadRequest);
+                }
             }
         }
-    }
 
-    // Validate that the first history item matches the penalty date
-    if let Some((_, first_date)) = request.history.first() {
-        if *first_date != penalty.date {
-            return Ok(HttpResponse::BadRequest().finish());
+        // Validate that the first history item matches the penalty date
+        if let Some((_, first_date)) = request.history.first() {
+            if *first_date != penalty.date {
+                return Ok(UpdateOutcome::BadRequest);
+            }
         }
-    }
 
-    penalty.history = request.history;
+        penalty.history = request.history;
 
-    let updated = penalty.update(&transaction)?;
-    if updated == 0 {
-        transaction.rollback()?;
-        return Ok(HttpResponse::NotFound().finish());
-    }
+        if penalty.update_history(transaction)? == 0 {
+            return Ok(UpdateOutcome::NotFound);
+        }
 
-    transaction.commit()?;
+        Ok(UpdateOutcome::Updated)
+    })
+    .await?;
 
-    Ok(HttpResponse::Ok().json(serde_json::json!({ "success": true })))
+    Ok(match outcome {
+        UpdateOutcome::Updated => HttpResponse::Ok().json(serde_json::json!({ "success": true })),
+        UpdateOutcome::BadRequest => HttpResponse::BadRequest().finish(),
+        UpdateOutcome::NotFound => HttpResponse::NotFound().finish(),
+    })
 }

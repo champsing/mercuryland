@@ -1,7 +1,7 @@
 use crate::{
-    database::{self, image::Image},
+    database::image::Image,
     error::ServerError,
-    webpage::auth,
+    webpage::{auth, with_transaction_value},
 };
 use actix_multipart::Multipart;
 use actix_web::{HttpResponse, Responder, post};
@@ -85,32 +85,35 @@ pub async fn handler(mut payload: Multipart) -> Result<impl Responder, ServerErr
 
     let name = Uuid::new_v5(&Uuid::NAMESPACE_OID, &data);
 
-    let mut connection = database::get_connection()?;
-    let transaction = connection.transaction()?;
+    let (url, existed) = with_transaction_value(move |transaction| {
+        // Check if image already exists
+        if Image::by_name(&name, transaction)?.is_some() {
+            return Ok((format!("/api/image/get/{}", name), true));
+        }
 
-    // Check if image already exists
-    if Image::by_name(&name, &transaction)?.is_some() {
-        let url = format!("/api/image/get/{}", name);
-        return Ok(HttpResponse::Ok().json(json!({
+        let mut image = Image {
+            id: 0, // will be set by insert
+            name,
+            data,
+            mime,
+        };
+
+        image.insert(transaction)?;
+
+        Ok((format!("/api/image/get/{}", name), false))
+    })
+    .await?;
+
+    if existed {
+        Ok(HttpResponse::Ok().json(json!({
             "name": name.to_string(),
             "url": url,
             "message": "Image already exists"
-        })));
+        })))
+    } else {
+        Ok(HttpResponse::Ok().json(json!({
+            "name": name.to_string(),
+            "url": url
+        })))
     }
-
-    let mut image = Image {
-        id: 0, // will be set by insert
-        name,
-        data,
-        mime,
-    };
-
-    image.insert(&transaction)?;
-    transaction.commit()?;
-
-    let url = format!("/api/image/get/{}", name);
-    Ok(HttpResponse::Ok().json(json!({
-        "name": name.to_string(),
-        "url": url
-    })))
 }

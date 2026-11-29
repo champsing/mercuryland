@@ -7,14 +7,27 @@ vi.mock("@composables/axios", () => ({
 import api from "@composables/axios";
 import { BASE_URL } from "../utils";
 import {
+    fetchPenaltyDetail,
+    fetchPenaltyPage,
     formatDetailHtml,
+    loadAllPenalties,
+    PENALTY_PAGE_SIZE,
     stateColor,
     stateString,
     statusOf,
-    usePenaltyDetail,
+    type PenItem,
 } from "../penalty";
 
 const get = api.get as unknown as ReturnType<typeof vi.fn>;
+
+const penalty = (id: number): PenItem => ({
+    id,
+    date: "2025-01-01",
+    name: `Penalty ${id}`,
+    detail: "",
+    state: 0,
+    history: [],
+});
 
 describe("statusOf", () => {
     it("returns the matching status object", () => {
@@ -70,53 +83,164 @@ describe("formatDetailHtml", () => {
 
     it("rewrites relative image srcs to absolute urls", () => {
         expect(formatDetailHtml('<img src="/api/image/abc">')).toBe(
-            `<img src="${base}/api/image/abc">`,
+            `<img src="${base}/api/image/abc" loading="lazy" decoding="async">`,
         );
     });
 
     it("preserves the quote style of the original src", () => {
         expect(formatDetailHtml("<img src='/api/image/abc'>")).toBe(
-            `<img src='${base}/api/image/abc'>`,
+            `<img src='${base}/api/image/abc' loading="lazy" decoding="async">`,
         );
     });
 
     it("leaves non-image srcs untouched", () => {
         expect(formatDetailHtml('<img src="/other/path">')).toBe(
-            '<img src="/other/path">',
+            '<img src="/other/path" loading="lazy" decoding="async">',
+        );
+    });
+
+    it("does not duplicate loading or decoding attributes", () => {
+        expect(
+            formatDetailHtml(
+                '<img src="/api/image/abc" loading="eager" decoding="sync">',
+            ),
+        ).toBe(
+            `<img src="${base}/api/image/abc" loading="eager" decoding="sync">`,
+        );
+    });
+
+    it("keeps self-closing image tags valid", () => {
+        expect(formatDetailHtml('<img src="/api/image/abc"/>')).toBe(
+            `<img src="${base}/api/image/abc" loading="lazy" decoding="async" />`,
+        );
+    });
+
+    it("does not truncate a tag when a quoted attribute contains >", () => {
+        expect(
+            formatDetailHtml('<img src="/api/image/abc" alt="血量 > 50">'),
+        ).toBe(
+            `<img src="${base}/api/image/abc" alt="血量 > 50" loading="lazy" decoding="async">`,
+        );
+    });
+
+    it("does not treat data-loading as the loading attribute", () => {
+        expect(
+            formatDetailHtml(
+                '<img src="/api/image/abc" data-loading="partial">',
+            ),
+        ).toBe(
+            `<img src="${base}/api/image/abc" data-loading="partial" loading="lazy" decoding="async">`,
         );
     });
 });
 
-describe("usePenaltyDetail", () => {
+describe("fetchPenaltyPage", () => {
     beforeEach(() => {
         get.mockReset();
     });
 
-    it("loads a penalty and exposes it", async () => {
+    it("requests a page and reads the total from the header", async () => {
         get.mockResolvedValue({
-            status: 200,
-            data: { id: 7, detail: "<p>hi</p>" },
+            data: [penalty(1), penalty(2)],
+            headers: { "x-total-count": "3" },
         });
 
-        const { penalty, isLoading, loadPenalty } = usePenaltyDetail();
-        await loadPenalty(7);
+        const page = await fetchPenaltyPage(2, 2);
 
-        expect(get).toHaveBeenCalledWith("/api/penalty/detail/7");
-        expect(penalty.value?.id).toBe(7);
-        expect(isLoading.value).toBe(false);
+        expect(get).toHaveBeenCalledWith("/api/penalty/list", {
+            params: { limit: 2, offset: 2 },
+        });
+        expect(page.items).toHaveLength(2);
+        expect(page.total).toBe(3);
     });
 
-    it("keeps the penalty null when the request fails", async () => {
-        get.mockRejectedValue(new Error("boom"));
-        const errorSpy = vi
-            .spyOn(console, "error")
-            .mockImplementation(() => {});
+    it("returns null total when the header is missing", async () => {
+        get.mockResolvedValue({ data: [penalty(1)], headers: {} });
 
-        const { penalty, isLoading, loadPenalty } = usePenaltyDetail();
-        await loadPenalty(7);
+        const page = await fetchPenaltyPage(5);
 
-        expect(penalty.value).toBeNull();
-        expect(isLoading.value).toBe(false);
-        expect(errorSpy).toHaveBeenCalled();
+        expect(get).toHaveBeenCalledWith("/api/penalty/list", {
+            params: { limit: PENALTY_PAGE_SIZE, offset: 5 },
+        });
+        expect(page.total).toBeNull();
+    });
+});
+
+describe("fetchPenaltyDetail", () => {
+    beforeEach(() => {
+        get.mockReset();
+    });
+
+    it("requests a single penalty and returns its data", async () => {
+        get.mockResolvedValue({ data: penalty(7) });
+
+        const detail = await fetchPenaltyDetail(7);
+
+        expect(get).toHaveBeenCalledWith("/api/penalty/detail/7");
+        expect(detail.id).toBe(7);
+    });
+});
+
+describe("loadAllPenalties", () => {
+    beforeEach(() => {
+        get.mockReset();
+    });
+
+    it("loads every page and reports each one", async () => {
+        get.mockResolvedValueOnce({
+            data: [penalty(1), penalty(2)],
+            headers: { "x-total-count": "3" },
+        }).mockResolvedValueOnce({
+            data: [penalty(3)],
+            headers: { "x-total-count": "3" },
+        });
+
+        const pages: PenItem[][] = [];
+        const all = await loadAllPenalties((items) => pages.push(items));
+
+        expect(get).toHaveBeenNthCalledWith(1, "/api/penalty/list", {
+            params: { limit: PENALTY_PAGE_SIZE, offset: 0 },
+        });
+        expect(get).toHaveBeenNthCalledWith(2, "/api/penalty/list", {
+            params: { limit: PENALTY_PAGE_SIZE, offset: 2 },
+        });
+        expect(all.map((item) => item.id)).toEqual([1, 2, 3]);
+        expect(pages).toHaveLength(2);
+    });
+
+    it("stops when the server returns an empty page", async () => {
+        get.mockResolvedValueOnce({
+            data: [penalty(1)],
+            headers: { "x-total-count": "5" },
+        }).mockResolvedValueOnce({
+            data: [],
+            headers: { "x-total-count": "5" },
+        });
+
+        const all = await loadAllPenalties(() => {});
+
+        expect(all.map((item) => item.id)).toEqual([1]);
+        expect(get).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps paging with an unknown total until a short page", async () => {
+        get.mockResolvedValueOnce({
+            data: [penalty(1), penalty(2)],
+            headers: {},
+        }).mockResolvedValueOnce({
+            data: [penalty(3)],
+            headers: {},
+        });
+
+        const all = await loadAllPenalties(() => {}, 2);
+
+        expect(all.map((item) => item.id)).toEqual([1, 2, 3]);
+        expect(get).toHaveBeenNthCalledWith(1, "/api/penalty/list", {
+            params: { limit: 2, offset: 0 },
+        });
+        expect(get).toHaveBeenNthCalledWith(2, "/api/penalty/list", {
+            params: { limit: 2, offset: 2 },
+        });
+        expect(get).toHaveBeenCalledTimes(2);
     });
 });

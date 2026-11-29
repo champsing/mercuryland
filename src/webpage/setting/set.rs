@@ -1,6 +1,6 @@
 use crate::database::config::Config;
 use crate::error::ServerError;
-use crate::webpage::auth;
+use crate::webpage::{auth, with_transaction_value};
 use actix_web::{HttpRequest, HttpResponse, Responder, post, web};
 use serde::Deserialize;
 
@@ -19,19 +19,27 @@ pub async fn handler(
         return Ok(HttpResponse::Forbidden().finish());
     }
 
-    let config = match request.id {
-        0 => Config::ChannelPenalty,
-        1 => Config::ChannelCoin,
-        2 => Config::ChannelVote,
-        3 => Config::MessageVote,
-        4 => Config::YoutubeChannelId,
-        _ => return Ok(HttpResponse::BadRequest().finish()),
-    };
+    let id = request.id;
+    let value = request.value.clone();
 
-    let mut connection = crate::database::get_connection()?;
-    let transaction = connection.transaction()?;
-    config.set(request.value.clone(), &transaction)?;
-    transaction.commit()?;
+    let updated = with_transaction_value(move |transaction| {
+        let config = match id {
+            0 => Config::ChannelPenalty,
+            1 => Config::ChannelCoin,
+            2 => Config::ChannelVote,
+            3 => Config::MessageVote,
+            4 => Config::YoutubeChannelId,
+            _ => return Ok(false),
+        };
 
-    Ok(HttpResponse::Ok().finish())
+        config.set(value, transaction)?;
+        Ok(true)
+    })
+    .await?;
+
+    if updated {
+        Ok(HttpResponse::Ok().finish())
+    } else {
+        Ok(HttpResponse::BadRequest().finish())
+    }
 }

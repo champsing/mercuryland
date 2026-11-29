@@ -274,4 +274,37 @@ mod tests {
 
         Ok(())
     }
+
+    #[test]
+    fn duplicate_insert_does_not_abort_transaction() -> Result<(), ServerError> {
+        let mut conn = setup_conn()?;
+
+        let video = |link: &str| Video {
+            id: 0,
+            date: NaiveDate::from_ymd_opt(2020, 3, 8).expect("valid date"),
+            link: link.into(),
+            title: link.into(),
+            tags: vec![],
+            duration: "00:00:00".into(),
+        };
+
+        let tran = conn.transaction()?;
+        let mut first = video("dup");
+        first.insert(&tran)?;
+
+        // A duplicate link must fail without poisoning the batch transaction.
+        let mut duplicate = video("dup");
+        assert!(duplicate.insert(&tran).is_err());
+
+        let mut third = video("unique");
+        third.insert(&tran)?;
+        tran.commit()?;
+
+        let tran = conn.transaction()?;
+        let count: i64 = tran.query_row("SELECT COUNT(*) FROM video", [], |row| row.get(0))?;
+        assert_eq!(count, 2);
+        tran.finish()?;
+
+        Ok(())
+    }
 }

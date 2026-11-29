@@ -1,6 +1,6 @@
-use crate::database::{self, penalty::Penalty};
+use crate::database::penalty::Penalty;
 use crate::error::ServerError;
-use crate::webpage::auth;
+use crate::webpage::{auth, with_transaction_value};
 use actix_web::{HttpResponse, Responder, post, web};
 use chrono::NaiveDate;
 use serde::Deserialize;
@@ -44,11 +44,11 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         history,
     };
 
-    let mut connection = database::get_connection()?;
-    let transaction = connection.transaction()?;
-
-    penalty.insert(&transaction)?;
-    transaction.commit()?;
+    let penalty = with_transaction_value(move |transaction| {
+        penalty.insert(transaction)?;
+        Ok(penalty)
+    })
+    .await?;
 
     Ok(HttpResponse::Ok().json(penalty))
 }

@@ -1,4 +1,4 @@
-use crate::{database, error::ServerError, webpage::auth};
+use crate::{database, error::ServerError, webpage::auth, webpage::run_blocking};
 use actix_web::{HttpRequest, HttpResponse, Responder, get};
 use chrono::Utc;
 
@@ -8,7 +8,7 @@ pub async fn handler(req: HttpRequest) -> Result<impl Responder, ServerError> {
         return Ok(HttpResponse::Forbidden().finish());
     }
 
-    let data = database::backup_database()?;
+    let data = run_blocking(database::backup_database).await?;
 
     let now = Utc::now();
     let filename = format!("sqlite-{}.db", now.format("%Y-%m-%dT%H-%M-%S%.3fZ"));

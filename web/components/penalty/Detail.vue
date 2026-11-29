@@ -1,52 +1,50 @@
 <!-- components/Detail.vue -->
 <script setup lang="ts">
 import {
+    formatDetailHtml,
     stateColor,
     stateString,
-    usePenaltyDetail,
+    type PenItem,
 } from "@/composables/penalty";
-import { watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { VaChip, VaModal } from "vuestic-ui";
 import Timeline from "./Timeline.vue";
 
 const props = defineProps<{
-    modelValue: number | null;
+    modelValue: PenItem | null;
 }>();
 
 const emit = defineEmits<{
-    (e: "update:modelValue", value: number | null): void;
+    (e: "update:modelValue", value: PenItem | null): void;
 }>();
 
-// 🌟 直接解構出我們寫好的共用邏輯
-const { penalty, loadPenalty, renderedDetail } = usePenaltyDetail();
-
+// The list row already carries detail/history, so the modal renders without a
+// request. Keep the last row around so closing does not collapse the dialog
+// while its leave transition is still running.
+const lastPenalty = ref<PenItem | null>(props.modelValue);
 watch(
     () => props.modelValue,
-    (newId) => {
-        if (newId !== null) {
-            loadPenalty(newId);
-        } else {
-            penalty.value = null; // 關閉時清空
-        }
+    (value) => {
+        if (value) lastPenalty.value = value;
     },
-    { immediate: true },
 );
+
+const shown = computed(() => props.modelValue ?? lastPenalty.value);
+const renderedDetail = computed(() => formatDetailHtml(shown.value?.detail));
 </script>
 
 <template>
     <VaModal
         aria-label="懲罰詳情"
         :model-value="props.modelValue !== null"
-        @update:model-value="
-            emit('update:modelValue', $event ? props.modelValue : null)
-        "
+        @update:model-value="emit('update:modelValue', null)"
         hide-default-actions
         size="small"
         close-button
         :mobile-fullscreen="false"
     >
         <div
-            v-if="penalty"
+            v-if="shown"
             class="max-h-[60vh] flex flex-col text-slate-800 dark:text-slate-100"
         >
             <!-- Header Section: Date & Chip (Column Flex) -->
@@ -57,15 +55,15 @@ watch(
                     readonly
                     outline
                     size="small"
-                    :color="stateColor(penalty.state, 'raw')"
+                    :color="stateColor(shown.state, 'raw')"
                     class="w-fit shadow-sm"
                 >
-                    ● {{ stateString(penalty.state) }}
+                    ● {{ stateString(shown.state) }}
                 </VaChip>
                 <div
                     class="text-xl font-medium tracking-wide text-zinc-200 dark:text-zinc-300"
                 >
-                    {{ penalty.date }}
+                    {{ shown.date }}
                 </div>
             </div>
 
@@ -76,15 +74,16 @@ watch(
                 <div
                     class="text-xl md:text-2xl font-extrabold tracking-tight leading-tight text-transparent bg-clip-text bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 dark:from-cyan-300 dark:via-sky-400 dark:to-indigo-400 drop-shadow-sm select-text"
                 >
-                    {{ penalty.name }}
+                    {{ shown.name }}
                 </div>
             </div>
 
             <!-- Progress Section: Timeline wrapped in a subtle card -->
             <div
+                v-if="shown.history.length"
                 class="mb-4 p-4 rounded-2xl bg-white/10 dark:bg-slate-900/40 border border-white/20 dark:border-slate-800/30 shadow-inner"
             >
-                <Timeline :history="penalty.history" />
+                <Timeline :history="shown.history" />
             </div>
 
             <!-- Detail Scroll Section with custom scrollbar & styled glass border -->
@@ -95,9 +94,11 @@ watch(
                     class="max-h-60 pr-2 rounded-2xl bg-white/20 dark:bg-slate-950/40 border border-white/30 dark:border-slate-900/50 p-4 shadow-sm"
                 >
                     <div
+                        v-if="renderedDetail"
+                        class="penalty-detail text-sm md:text-base leading-relaxed text-slate-700 dark:text-slate-200"
                         v-html="renderedDetail"
-                        class="text-sm md:text-base leading-relaxed text-slate-700 dark:text-slate-200"
                     ></div>
+                    <p v-else class="text-sm text-zinc-500">尚無詳細內容</p>
                 </div>
             </div>
         </div>
@@ -110,6 +111,14 @@ watch(
 :deep(.va-modal__dialog) {
     max-width: 520px !important;
     width: 95% !important;
+}
+
+/* v-html content is not touched by scoped styles, so target its images
+   through the wrapper. */
+.penalty-detail :deep(img) {
+    max-width: 100%;
+    height: auto;
+    border-radius: 0.75rem;
 }
 
 /* Custom Scrollbar */

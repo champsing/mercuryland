@@ -123,8 +123,8 @@
 | 引擎     | SQLite，單一檔案 `data/sqlite.db`                             |
 | 連線設定 | `journal_mode=WAL`、`synchronous=NORMAL`、`busy_timeout=5000` |
 | 連線池   | r2d2，最大 10 條連線；另有未關閉連線的除錯追蹤                |
-| 版本管理 | `PRAGMA user_version`，目前 **v12**；依序套用 12 個遷移       |
-| 約束     | 所有資料表皆**沒有 FOREIGN KEY**；跨表關聯由程式邏輯維護      |
+| 版本管理 | `PRAGMA user_version`，目前 **v13**；依序套用 13 個遷移       |
+| 約束     | 已開啟 `PRAGMA foreign_keys=ON`；目前尚無 FOREIGN KEY 宣告    |
 
 ---
 
@@ -176,6 +176,8 @@
 
 - 詳細內容以 HTML 儲存，支援圖片上傳與嵌入內容；編輯器包含圖片、Steam、YouTube 與自訂語法工具。
 - 歷史紀錄以 JSON 陣列保存，詳情頁以時間軸呈現。
+- 每次刪除都會把後續懲罰重新壓縮成連續 id，因此 id 會位移；前端不應跨變更快取 id，刪除或更新後必須重新載入清單（清單載入失敗而過期時，管理員的編輯按鈕會停用）。
+- `GET /api/penalty/list` 以 `?limit=&offset=` 分頁並回傳 `X-Total-Count`；每筆資料都含完整 `detail` 與 `history`，前端以每頁 500 筆在背景載入全部。
 
 ### 幸運轉盤（Wheel）
 
@@ -201,11 +203,11 @@
 
 僅在管理員登入後可操作，頁面包含三張卡片：
 
-| 卡片       | 功能                                                     |
-| ---------- | -------------------------------------------------------- |
-| 資料庫備份 | 透過 SQLite Backup API 產生備份並下載                    |
-| 頻道設定   | 讀寫 `config` 表中的五個 Discord／YouTube 設定值         |
-| 匿名頻道   | 顯示匿名頻道訊息紀錄（前端已接上 `/api/anonymous/list`） |
+| 卡片       | 功能                                                   |
+| ---------- | ------------------------------------------------------ |
+| 資料庫備份 | 透過 SQLite Backup API 產生備份並下載                  |
+| 頻道設定   | 讀寫 `config` 表中的五個 Discord／YouTube 設定值       |
+| 匿名頻道   | **已停用**（設定頁保留灰色停用卡片；後端模組不再編譯） |
 
 ### 其他頁面
 
@@ -272,15 +274,15 @@
 
 ### 懲罰
 
-| 方法 | 路徑                          | 說明               | 權限   |
-| ---- | ----------------------------- | ------------------ | ------ |
-| GET  | `/api/penalty/list`           | 懲罰列表           | 公開   |
-| GET  | `/api/penalty/detail/{id}`    | 單筆懲罰詳情       | 公開   |
-| POST | `/api/penalty/insert`         | 新增懲罰           | 管理員 |
-| POST | `/api/penalty/delete`         | 刪除懲罰           | 管理員 |
-| POST | `/api/penalty/update`         | 更新懲罰           | 管理員 |
-| POST | `/api/penalty/detail/update`  | 更新懲罰 HTML 詳情 | 管理員 |
-| POST | `/api/penalty/history/update` | 更新懲罰歷史紀錄   | 管理員 |
+| 方法 | 路徑                          | 說明                                                | 權限   |
+| ---- | ----------------------------- | --------------------------------------------------- | ------ |
+| GET  | `/api/penalty/list`           | 懲罰列表（`?limit=&offset=`，回傳 `X-Total-Count`） | 公開   |
+| GET  | `/api/penalty/detail/{id}`    | 單筆懲罰詳情                                        | 公開   |
+| POST | `/api/penalty/insert`         | 新增懲罰                                            | 管理員 |
+| POST | `/api/penalty/delete`         | 刪除懲罰                                            | 管理員 |
+| POST | `/api/penalty/update`         | 更新懲罰                                            | 管理員 |
+| POST | `/api/penalty/detail/update`  | 更新懲罰 HTML 詳情                                  | 管理員 |
+| POST | `/api/penalty/history/update` | 更新懲罰歷史紀錄                                    | 管理員 |
 
 ### 排行榜與設定
 
@@ -306,24 +308,24 @@
 
 機器人以 poise / serenity 實作，使用全域斜線指令，指令描述與回應皆為繁體中文。共有 10 個頂層指令、20 個含子指令。
 
-| 指令                 | 說明                                                                    |
-| -------------------- | ----------------------------------------------------------------------- |
-| `/auth`              | （管理）產生 8 碼英數驗證碼，30 分鐘內有效、單次使用                    |
-| `/coin`              | 查詢自己或指定 YouTube 頻道的水星幣餘額                                 |
-| `/give`              | （管理）給予或扣除指定使用者的水星幣                                    |
-| `/link`              | 連結 Discord 與 YouTube 頻道；同一 Discord 帳號僅能連結一個頻道         |
-| `/unlink`            | 解除 Discord 與 YouTube 頻道連結                                        |
-| `/help`              | 顯示指令教學                                                            |
-| `/refund close`      | （管理）關閉退款討論串                                                  |
-| `/refund reopen`     | （管理）重新開啟退款討論串                                              |
-| `/purchase booster`  | 購買懲罰加倍卡（等級 2–9 + 懲罰內容），公告於水星幣頻道                 |
-| `/purchase overtime` | 購買加班台時數（小時 + 留言），每小時 1000 水星幣                       |
-| `/vote nominate`     | 提名投票選項                                                            |
-| `/vote revoke`       | 撤回提名                                                                |
-| `/vote deadline`     | 設定投票截止時間                                                        |
-| `/vote conclude`     | 結算投票結果                                                            |
-| `/vote clear`        | 清除投票資料                                                            |
-| `/anonymous create`  | （管理）在目前頻道建立「匿名發言」按鈕與 Modal；送出後以匿名 Embed 發佈 |
+| 指令                 | 說明                                                            |
+| -------------------- | --------------------------------------------------------------- |
+| `/auth`              | （管理）產生 8 碼英數驗證碼，30 分鐘內有效、單次使用            |
+| `/coin`              | 查詢自己或指定 YouTube 頻道的水星幣餘額                         |
+| `/give`              | （管理）給予或扣除指定使用者的水星幣                            |
+| `/link`              | 連結 Discord 與 YouTube 頻道；同一 Discord 帳號僅能連結一個頻道 |
+| `/unlink`            | 解除 Discord 與 YouTube 頻道連結                                |
+| `/help`              | 顯示指令教學                                                    |
+| `/refund close`      | （管理）關閉退款討論串                                          |
+| `/refund reopen`     | （管理）重新開啟退款討論串                                      |
+| `/purchase booster`  | 購買懲罰加倍卡（等級 2–9 + 懲罰內容），公告於水星幣頻道         |
+| `/purchase overtime` | 購買加班台時數（小時 + 留言），每小時 1000 水星幣               |
+| `/vote nominate`     | 提名投票選項                                                    |
+| `/vote revoke`       | 撤回提名                                                        |
+| `/vote deadline`     | 設定投票截止時間                                                |
+| `/vote conclude`     | 結算投票結果                                                    |
+| `/vote clear`        | 清除投票資料                                                    |
+| `/anonymous create`  | **已停用**（匿名頻道功能不再載入 Discord bot）                  |
 
 > `/link` 有 2 小時的使用冷卻。YouTube 聊天室也支援文字指令 `/purchase booster <等級> <內容>`，由監聽器直接處理。
 
@@ -331,7 +333,7 @@
 
 ## 資料庫結構
 
-Schema 由 `src/database/migration/` 中的 **12 個已套用遷移**（v1 → v12）管理；啟動時比對 `PRAGMA user_version`，自動執行尚未套用的版本。所有資料表皆無 FOREIGN KEY。
+Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v13）管理；啟動時比對 `PRAGMA user_version`，自動執行尚未套用的版本。連線已開啟 `PRAGMA foreign_keys=ON`，但目前沒有實際的 FOREIGN KEY 宣告。
 
 ### user（使用者與水星幣）
 
@@ -390,7 +392,9 @@ Schema 由 `src/database/migration/` 中的 **12 個已套用遷移**（v1 → v
 | 3    | `MessageVote`      | 投票訊息 ID                |
 | 4    | `YoutubeChannelId` | 監聽的 YouTube 頻道 ID     |
 
-### anonymous（匿名頻道）
+### anonymous（匿名頻道，已停用）
+
+> **2026-11 起停用**：後端模組、Discord 指令與事件處理不再編譯，`GET /api/anonymous/list` 也不再註冊；設定頁保留灰色「已停用」卡片。資料表與以下欄位保留供歷史查詢。
 
 | 欄位         | 型別     | 限制        | 說明                     |
 | ------------ | -------- | ----------- | ------------------------ |
@@ -536,7 +540,7 @@ npm run format         # Prettier（tabWidth 4）
 
 - 使用各模組內的 `#[cfg(test)]` 單元測試。
 - 執行 `cargo test`。
-- 測試涵蓋資料庫遷移（從空白資料庫遷移到 v12、跳過已是最新版本、拒絕未來版本）、水星幣規則、JWT 驗證、設定存取、YouTube 直播 ID 解析等。
+- 測試涵蓋資料庫遷移（從空白資料庫遷移到 v13、跳過已是最新版本、拒絕未來版本）、水星幣規則、JWT 驗證、設定存取、YouTube 直播 ID 解析等。
 
 ### 前端
 
@@ -656,14 +660,14 @@ mercuryland/
 │   │   ├── leaderboard/              # 排行榜
 │   │   ├── setting/                  # 設定讀寫、資料庫備份
 │   │   ├── image/                    # 圖片上傳與讀取
-│   │   ├── anonymous/                # 匿名頻道快取與列表 handler
+│   │   ├── anonymous/                # （已停用，保留未編譯）匿名頻道 handler
 │   │   └── ping.rs                   # 健康檢查
 │   ├── discord/                      # poise/serenity 指令與事件處理
-│   │   └── anonymous.rs              # 匿名按鈕／Modal 事件處理
+│   │   └── anonymous.rs              # （已停用，保留未編譯）匿名按鈕／Modal
 │   ├── youtube/                      # 直播偵測與聊天室監聽
 │   ├── coin/                         # 水星幣規則與聊天室指令
 │   └── database/                     # SQLite 存取層
-│       └── migration/                # v1 → v12 的 12 個已套用遷移
+│       └── migration/                # v1 → v13 的 13 個已套用遷移
 ├── styles/                           # style.css、va-modal-glass.css、welcome-animations.css
 ├── public/                           # 圖示、歡迎頁圖片、音效、Google 驗證與 .well-known
 ├── data/                             # 執行期資料（sqlite.db、config.json、youtube.secret）
@@ -698,7 +702,7 @@ mercuryland/
 
 以下是目前程式碼中已知、但尚未影響主要流程的落差：
 
-- `src/webpage/anonymous/list.rs` 定義了 `GET /api/anonymous/list`，但 `src/webpage/mod.rs` 目前**沒有註冊**這個 service；設定頁的「匿名頻道」卡片會因此載入失敗。
+- 匿名頻道功能自 2026-11 起停用：`src/webpage/anonymous/`、`src/discord/anonymous.rs`、`src/database/anonymous.rs` 不再納入編譯（檔案保留），設定頁的「匿名頻道」卡片改為灰色停用狀態。
 - v1 曾建立 `wheel` 資料表；目前的轉盤流程只使用 `/api/wheel/submit`。`src/webpage/wheel/update.rs` 未被 `wheel/mod.rs` 宣告編譯，`011_drop_wheel_table.sql` 也未列入遷移鏈。
 - `check.yml` 尚未執行 Vitest；前端測試需在本機以 `npm test` 執行。
 

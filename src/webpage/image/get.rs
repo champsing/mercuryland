@@ -1,7 +1,4 @@
-use crate::{
-    database::{self, image::Image},
-    error::ServerError,
-};
+use crate::{database::image::Image, error::ServerError, webpage::with_transaction_value};
 use actix_web::{HttpResponse, Responder, get, web};
 use uuid::Uuid;
 
@@ -13,16 +10,15 @@ pub async fn handler(path: web::Path<String>) -> Result<impl Responder, ServerEr
         Err(_) => return Ok(HttpResponse::BadRequest().body("Invalid UUID")),
     };
 
-    let mut connection = database::get_connection()?;
-    let transaction = connection.transaction()?;
-    let image = match Image::by_name(&name, &transaction)? {
-        Some(img) => img,
-        None => return Ok(HttpResponse::NotFound().finish()),
-    };
+    let image =
+        with_transaction_value(move |transaction| Image::by_name(&name, transaction)).await?;
 
-    Ok(HttpResponse::Ok()
-        .insert_header(("Cache-Control", "public, max-age=31536000, immutable"))
-        .insert_header(("ETag", format!(r#""{}""#, name)))
-        .content_type(image.mime)
-        .body(image.data))
+    Ok(match image {
+        Some(image) => HttpResponse::Ok()
+            .insert_header(("Cache-Control", "public, max-age=31536000, immutable"))
+            .insert_header(("ETag", format!(r#""{}""#, name)))
+            .content_type(image.mime)
+            .body(image.data),
+        None => HttpResponse::NotFound().finish(),
+    })
 }

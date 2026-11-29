@@ -1,6 +1,6 @@
-use crate::database::{self, penalty::Penalty};
+use crate::database::penalty::Penalty;
 use crate::error::ServerError;
-use crate::webpage::auth;
+use crate::webpage::{auth, with_transaction_value};
 use actix_web::{HttpResponse, Responder, post, web};
 use chrono::{NaiveDate, Utc};
 use serde::Deserialize;
@@ -28,42 +28,42 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         Err(_) => return Ok(HttpResponse::BadRequest().finish()),
     };
 
-    let mut connection = database::get_connection()?;
-    let transaction = connection.transaction()?;
-
-    let mut penalty = match Penalty::by_id(request.id, &transaction)? {
-        Some(penalty) => penalty,
-        None => return Ok(HttpResponse::NotFound().finish()),
-    };
-
-    if penalty.state < 0 || penalty.state > 4 {
+    if !(0..=4).contains(&request.state) {
         return Ok(HttpResponse::BadRequest().finish());
     }
 
-    if let Some((_, initial_date)) = penalty.history.first_mut() {
-        // Always update the initial date to the new date
-        *initial_date = date;
-    };
-    if let Some((last_state, _)) = penalty.history.last() {
-        // Only add a new history entry if the state has changed
-        if *last_state != request.state {
-            penalty
-                .history
-                .push((request.state, Utc::now().date_naive()));
+    let updated = with_transaction_value(move |transaction| {
+        let Some(mut penalty) = Penalty::by_id(request.id, transaction)? else {
+            return Ok(None);
+        };
+
+        if let Some((_, initial_date)) = penalty.history.first_mut() {
+            // Always update the initial date to the new date
+            *initial_date = date;
+        };
+        if let Some((last_state, _)) = penalty.history.last() {
+            // Only add a new history entry if the state has changed
+            if *last_state != request.state {
+                penalty
+                    .history
+                    .push((request.state, Utc::now().date_naive()));
+            }
+        };
+
+        penalty.date = date;
+        penalty.name = request.name;
+        penalty.state = request.state;
+
+        if penalty.update(transaction)? == 0 {
+            return Ok(None);
         }
-    };
 
-    penalty.date = date;
-    penalty.name = request.name;
-    penalty.state = request.state;
+        Ok(Some(penalty))
+    })
+    .await?;
 
-    let updated = penalty.update(&transaction)?;
-    if updated == 0 {
-        transaction.rollback()?;
-        return Ok(HttpResponse::NotFound().finish());
-    }
-
-    transaction.commit()?;
-
-    Ok(HttpResponse::Ok().json(penalty))
+    Ok(match updated {
+        Some(penalty) => HttpResponse::Ok().json(penalty),
+        None => HttpResponse::NotFound().finish(),
+    })
 }

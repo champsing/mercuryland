@@ -1,3 +1,5 @@
+// [DEPRECATED 2026-11] 匿名頻道功能已停用，此模組不再納入編譯。
+// 檔案保留供日後參考；GET /api/anonymous/list 也不再註冊。
 pub mod list;
 
 use std::collections::HashMap;

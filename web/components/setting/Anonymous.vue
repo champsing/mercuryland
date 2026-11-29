@@ -19,6 +19,10 @@ interface AnonymousEntry {
     updated_at: string;
 }
 
+// [DEPRECATED 2026-11] 匿名頻道功能已停用。模組保留在設定頁作為歷史紀錄，
+// 但顯示為灰色停用狀態，也不再呼叫 /api/anonymous/list。
+const DEPRECATED = true;
+
 const showModal = ref(false);
 const anonymousData = ref<AnonymousEntry[]>([]);
 const isLoading = ref(true);
@@ -63,7 +67,7 @@ function openModal() {
 
 // Pre-load data when component mounts
 onMounted(() => {
-    fetchAnonymousData();
+    if (!DEPRECATED) fetchAnonymousData();
 });
 
 const columns = [
@@ -109,7 +113,7 @@ const columns = [
 </script>
 
 <template>
-    <VaCard class="rounded-xl border border-zinc-700">
+    <VaCard v-if="!DEPRECATED" class="rounded-xl border border-zinc-700">
         <VaCardTitle
             class="px-6 pt-6 !text-xl font-medium text-zinc-200 justify-center"
         >
@@ -137,7 +141,32 @@ const columns = [
         </VaCardContent>
     </VaCard>
 
+    <VaCard
+        v-else
+        class="rounded-xl border border-zinc-700 opacity-60 grayscale"
+        aria-disabled="true"
+    >
+        <VaCardTitle
+            class="px-6 pt-6 !text-xl font-medium text-zinc-400 justify-center"
+        >
+            匿名頻道
+        </VaCardTitle>
+        <VaCardContent class="px-6 pb-6 text-sm text-zinc-500">
+            <VaButton
+                preset="primary"
+                color="secondary"
+                class="w-full"
+                disabled
+            >
+                <VaIcon name="block" class="mr-1" />
+                已停用
+            </VaButton>
+            <p class="mt-2 text-xs text-zinc-500">匿名頻道功能已停用。</p>
+        </VaCardContent>
+    </VaCard>
+
     <VaModal
+        v-if="!DEPRECATED"
         aria-label="匿名訊息紀錄"
         v-model="showModal"
         max-width="800px"
