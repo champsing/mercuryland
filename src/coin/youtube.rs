@@ -1,6 +1,10 @@
 use super::config::CoinConfig;
 pub use crate::database::user::User;
-use crate::{database::get_connection, error::ServerError};
+use crate::{
+    audit::{self, Actor, AuditRecord, Category},
+    database::get_connection,
+    error::ServerError,
+};
 use chrono::{DateTime, TimeDelta, Utc};
 use std::{cmp::min, collections::HashMap};
 
@@ -50,14 +54,15 @@ impl CoinChatManager {
             let mut connection = get_connection()?;
             let transaction = connection.transaction()?;
 
-            let record = User::by_youtube(author_id, &transaction)?;
-            if let Some(mut record) = record {
-                record.coin += coin;
-                record.updated_at = now;
-                record.display = author_name.clone();
-                record.update(&transaction)?;
+            let before = User::by_youtube(author_id, &transaction)?;
+            let user = if let Some(mut user) = before.clone() {
+                user.coin += coin;
+                user.updated_at = now;
+                user.display = author_name.clone();
+                user.update(&transaction)?;
+                user
             } else {
-                let record = User {
+                let mut user = User {
                     id: 0, // Will be set by autoincrement
                     youtube: author_id.clone(),
                     discord: None,
@@ -65,10 +70,19 @@ impl CoinChatManager {
                     display: author_name.clone(),
                     updated_at: now,
                 };
-                record.insert(&transaction)?;
-            }
+                user.insert(&transaction)?;
+                user
+            };
 
             transaction.commit()?;
+
+            audit::record(coin_earn_record(
+                &user,
+                before.as_ref(),
+                coin,
+                event_type,
+                is_sponsor,
+            ));
         }
 
         Ok(())
@@ -102,6 +116,39 @@ impl CoinChatManager {
         *remaining -= coin;
         coin
     }
+}
+
+/// Build the audit record for one live-chat coin award.
+fn coin_earn_record(
+    user: &User,
+    before: Option<&User>,
+    coin: i64,
+    event_type: &str,
+    is_sponsor: bool,
+) -> AuditRecord {
+    // `insert` now populates `id`; fall back to the YouTube id if a legacy row
+    // somehow has no id yet.
+    let target_id = if user.id != 0 {
+        user.id.to_string()
+    } else {
+        user.youtube.clone()
+    };
+
+    AuditRecord::new(
+        Category::Coin,
+        Actor::youtube(user.youtube.clone()),
+        "coin.earn",
+    )
+    .target("user", target_id)
+    .before_opt(before)
+    .after(user)
+    .amount(coin)
+    .balance(user.coin)
+    .source("youtube:live_chat")
+    .extra(serde_json::json!({
+        "event_type": event_type,
+        "is_sponsor": is_sponsor,
+    }))
 }
 
 fn is_text_message(event_type: &String) -> bool {
@@ -169,5 +216,37 @@ mod tests {
     fn is_text_message_matches_expected_type() {
         assert!(is_text_message(&"textMessageEvent".to_string()));
         assert!(!is_text_message(&"superChatEvent".to_string()));
+    }
+
+    fn user_with_coin(id: i64, coin: i64) -> User {
+        User {
+            id,
+            youtube: String::from("channel-id"),
+            discord: None,
+            coin,
+            display: String::from("Display"),
+            updated_at: Utc::now(),
+        }
+    }
+
+    #[test]
+    fn coin_earn_record_has_one_expected_award() {
+        let before = user_with_coin(7, 10);
+        let after = user_with_coin(7, 15);
+
+        let record = coin_earn_record(&after, Some(&before), 5, "textMessageEvent", true);
+        let value = serde_json::to_value(&record).expect("audit record serializes");
+
+        assert_eq!(value["category"], "coin");
+        assert_eq!(value["action"], "coin.earn");
+        assert_eq!(value["amount"], 5);
+        assert_eq!(value["balance"], 15);
+        assert_eq!(value["target"]["table"], "user");
+        assert_eq!(value["target"]["id"], "7");
+        assert_eq!(value["before"]["coin"], 10);
+        assert_eq!(value["after"]["coin"], 15);
+        assert_eq!(value["source"], "youtube:live_chat");
+        assert_eq!(value["extra"]["event_type"], "textMessageEvent");
+        assert_eq!(value["extra"]["is_sponsor"], true);
     }
 }

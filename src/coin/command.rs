@@ -1,6 +1,7 @@
 use super::config::CoinConfig;
 pub use crate::database::user::User;
 use crate::{
+    audit::{self, Actor, AuditRecord, Category},
     database::{config::Config, get_connection},
     discord,
     error::ServerError,
@@ -26,6 +27,7 @@ impl CoinCommandManager {
     ) -> Result<(), ServerError> {
         // 1. 建立一個變數來存放 Discord 發送所需的資訊
         let mut notification_payload: Option<(u64, String)> = None;
+        let mut audit_payload: Option<(u64, User, User, i64)> = None;
 
         // 2. 使用一個獨立的程式碼塊 (Scope) 處理資料庫
         {
@@ -43,6 +45,7 @@ impl CoinCommandManager {
             };
 
             if let Some(mut record) = User::by_youtube(user, &transaction)? {
+                let before = record.clone();
                 let cost = self.config.booster_cost(level);
                 if record.coin >= cost {
                     record.coin -= cost;
@@ -72,10 +75,33 @@ impl CoinCommandManager {
                     );
 
                     notification_payload = Some((channel_coin, message_content));
+                    audit_payload = Some((channel_coin, before, record.clone(), cost));
                 }
             }
 
             transaction.commit()?;
+
+            if let Some((channel_id, before, after, cost)) = audit_payload {
+                audit::record(
+                    AuditRecord::new(
+                        Category::Coin,
+                        Actor::youtube(user.clone()),
+                        "coin.purchase_booster",
+                    )
+                    .target("user", after.id)
+                    .before(&before)
+                    .after(&after)
+                    .amount(-cost)
+                    .balance(after.coin)
+                    .source("youtube:command")
+                    .extra(serde_json::json!({
+                        "level": level,
+                        "content": content,
+                        "channel_id": channel_id,
+                        "cost": cost,
+                    })),
+                );
+            }
             // 當程式執行到此處，這個 Scope 結束，transaction 和 connection 都會被 Drop
         }
 
