@@ -1,6 +1,7 @@
+use crate::audit::{Actor, AuditRecord, Category};
 use crate::database::penalty::Penalty;
 use crate::error::ServerError;
-use crate::webpage::{auth, with_transaction_value};
+use crate::webpage::{auth, with_transaction_value_audited};
 
 enum UpdateOutcome {
     Updated,
@@ -26,16 +27,21 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         return Ok(HttpResponse::Forbidden().finish());
     }
 
-    let outcome = with_transaction_value(move |transaction| {
+    let actor = auth::claims_from_token(&request.token)
+        .map(|claims| Actor::admin(claims.discord_id))
+        .unwrap_or_else(Actor::anonymous);
+
+    let outcome = with_transaction_value_audited(move |transaction| {
         let Some(mut penalty) = Penalty::by_id(request.id, transaction)? else {
-            return Ok(UpdateOutcome::NotFound);
+            return Ok((UpdateOutcome::NotFound, Vec::new()));
         };
+        let original = penalty.clone();
 
         // Validate history: must be sorted by date
         if !request.history.is_empty() {
             for i in 1..request.history.len() {
                 if request.history[i - 1].1 > request.history[i].1 {
-                    return Ok(UpdateOutcome::BadRequest);
+                    return Ok((UpdateOutcome::BadRequest, Vec::new()));
                 }
             }
         }
@@ -43,17 +49,23 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         // Validate that the first history item matches the penalty date
         if let Some((_, first_date)) = request.history.first() {
             if *first_date != penalty.date {
-                return Ok(UpdateOutcome::BadRequest);
+                return Ok((UpdateOutcome::BadRequest, Vec::new()));
             }
         }
 
         penalty.history = request.history;
 
         if penalty.update_history(transaction)? == 0 {
-            return Ok(UpdateOutcome::NotFound);
+            return Ok((UpdateOutcome::NotFound, Vec::new()));
         }
 
-        Ok(UpdateOutcome::Updated)
+        let record = AuditRecord::new(Category::Penalty, actor, "penalty.update_history")
+            .target("penalty", penalty.id)
+            .before(&original)
+            .after(&penalty)
+            .source("web:/api/penalty/history/update");
+
+        Ok((UpdateOutcome::Updated, vec![record]))
     })
     .await?;
 

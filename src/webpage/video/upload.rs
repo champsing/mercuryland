@@ -1,7 +1,8 @@
 use crate::{
+    audit::{Actor, AuditRecord, Category},
     database::video::Video,
     error::ServerError,
-    webpage::{auth, with_transaction_value},
+    webpage::{auth, with_transaction_value_audited},
 };
 use actix_multipart::Multipart;
 use actix_web::{HttpResponse, Responder, post};
@@ -67,13 +68,26 @@ pub async fn handler(mut payload: Multipart) -> Result<impl Responder, ServerErr
         Err(_) => return Ok(HttpResponse::BadRequest().body("invalid video payload")),
     };
 
-    let (inserted, skipped) = with_transaction_value(move |transaction| {
+    let actor = auth::claims_from_token(&token)
+        .map(|claims| Actor::admin(claims.discord_id))
+        .unwrap_or_else(Actor::anonymous);
+
+    let (inserted, skipped) = with_transaction_value_audited(move |transaction| {
         let mut inserted = 0usize;
         let mut skipped = 0usize;
+        let mut records = Vec::new();
 
         for mut video in videos {
             match video.insert(transaction) {
-                Ok(_) => inserted += 1,
+                Ok(_) => {
+                    inserted += 1;
+                    records.push(
+                        AuditRecord::new(Category::Video, actor.clone(), "video.insert")
+                            .target("video", video.id)
+                            .after(&video)
+                            .source("web:/api/video/upload-json"),
+                    );
+                }
                 Err(err) => {
                     log::warn!("failed to insert video {}: {}", video.link, err);
                     skipped += 1;
@@ -81,7 +95,15 @@ pub async fn handler(mut payload: Multipart) -> Result<impl Responder, ServerErr
             }
         }
 
-        Ok((inserted, skipped))
+        if skipped > 0 {
+            records.push(
+                AuditRecord::new(Category::Video, actor, "video.upload_summary")
+                    .extra(json!({ "inserted": inserted, "skipped": skipped }))
+                    .source("web:/api/video/upload-json"),
+            );
+        }
+
+        Ok(((inserted, skipped), records))
     })
     .await?;
 

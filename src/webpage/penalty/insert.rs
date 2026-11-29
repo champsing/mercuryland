@@ -1,6 +1,7 @@
+use crate::audit::{Actor, AuditRecord, Category};
 use crate::database::penalty::Penalty;
 use crate::error::ServerError;
-use crate::webpage::{auth, with_transaction_value};
+use crate::webpage::{auth, with_transaction_value_audited};
 use actix_web::{HttpResponse, Responder, post, web};
 use chrono::NaiveDate;
 use serde::Deserialize;
@@ -44,9 +45,19 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         history,
     };
 
-    let penalty = with_transaction_value(move |transaction| {
+    let actor = auth::claims_from_token(&request.token)
+        .map(|claims| Actor::admin(claims.discord_id))
+        .unwrap_or_else(Actor::anonymous);
+
+    let penalty = with_transaction_value_audited(move |transaction| {
         penalty.insert(transaction)?;
-        Ok(penalty)
+
+        let record = AuditRecord::new(Category::Penalty, actor, "penalty.insert")
+            .target("penalty", penalty.id)
+            .after(&penalty)
+            .source("web:/api/penalty/insert");
+
+        Ok((penalty, vec![record]))
     })
     .await?;
 

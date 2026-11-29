@@ -1,6 +1,7 @@
+use crate::audit::{Actor, AuditRecord, Category};
 use crate::database::penalty::Penalty;
 use crate::error::ServerError;
-use crate::webpage::{auth, with_transaction_value};
+use crate::webpage::{auth, with_transaction_value_audited};
 use actix_web::{HttpResponse, Responder, post, web};
 use chrono::{NaiveDate, Utc};
 use serde::Deserialize;
@@ -32,10 +33,15 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         return Ok(HttpResponse::BadRequest().finish());
     }
 
-    let updated = with_transaction_value(move |transaction| {
-        let Some(mut penalty) = Penalty::by_id(request.id, transaction)? else {
-            return Ok(None);
+    let actor = auth::claims_from_token(&request.token)
+        .map(|claims| Actor::admin(claims.discord_id))
+        .unwrap_or_else(Actor::anonymous);
+
+    let updated = with_transaction_value_audited(move |transaction| {
+        let Some(original) = Penalty::by_id(request.id, transaction)? else {
+            return Ok((None, Vec::new()));
         };
+        let mut penalty = original.clone();
 
         if let Some((_, initial_date)) = penalty.history.first_mut() {
             // Always update the initial date to the new date
@@ -55,10 +61,16 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         penalty.state = request.state;
 
         if penalty.update(transaction)? == 0 {
-            return Ok(None);
+            return Ok((None, Vec::new()));
         }
 
-        Ok(Some(penalty))
+        let record = AuditRecord::new(Category::Penalty, actor, "penalty.update")
+            .target("penalty", penalty.id)
+            .before(&original)
+            .after(&penalty)
+            .source("web:/api/penalty/update");
+
+        Ok((Some(penalty), vec![record]))
     })
     .await?;
 

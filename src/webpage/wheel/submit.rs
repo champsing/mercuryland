@@ -1,13 +1,15 @@
 use crate::{
+    audit::{Actor, AuditRecord, Category},
     database::{config::Config, penalty::Penalty},
     discord,
     error::ServerError,
-    webpage::{auth, with_transaction_value},
+    webpage::{auth, with_transaction_value_audited},
 };
 use actix_web::{HttpResponse, Responder, post, web};
 use chrono::FixedOffset;
 use itertools::Itertools;
 use serde::Deserialize;
+use serde_json::json;
 use serenity::all::CreateMessage;
 use std::iter::once;
 
@@ -57,19 +59,24 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
     let now = chrono::Utc::now();
     let penalties = request.penalties.clone();
 
+    let actor = auth::claims_from_token(&request.token)
+        .map(|claims| Actor::admin(claims.discord_id))
+        .unwrap_or_else(Actor::anonymous);
+
     // Insert every penalty in a single transaction/connection instead of one
     // pool checkout per row.
-    let channel_penalty = with_transaction_value(move |transaction| {
+    let channel_penalty = with_transaction_value_audited(move |transaction| {
         let Some(text) = Config::ChannelPenalty.get(transaction)? else {
-            return Ok(None);
+            return Ok((None, Vec::new()));
         };
         let Ok(channel) = text.parse::<u64>() else {
-            return Ok(None);
+            return Ok((None, Vec::new()));
         };
 
         let tz = FixedOffset::east_opt(8 * 3600).unwrap(); // UTC+8
         let date = now.with_timezone(&tz).date_naive();
 
+        let mut inserted = Vec::with_capacity(penalties.len());
         for (name, state) in &penalties {
             let history = if *state == 0 {
                 vec![(0, date)]
@@ -86,9 +93,15 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
                 detail: String::new(),
             };
             penalty.insert(transaction)?;
+            inserted.push(penalty);
         }
 
-        Ok(Some(channel))
+        let record = AuditRecord::new(Category::Wheel, actor, "wheel.submit")
+            .after(&inserted)
+            .extra(json!({ "channel_id": channel, "count": inserted.len() }))
+            .source("web:/api/wheel/submit");
+
+        Ok((Some(channel), vec![record]))
     })
     .await?;
 

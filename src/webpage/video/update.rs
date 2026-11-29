@@ -1,7 +1,8 @@
 use crate::{
+    audit::{Actor, AuditRecord, Category},
     database::video::Video,
     error::ServerError,
-    webpage::{auth, with_transaction_value},
+    webpage::{auth, with_transaction_value_audited},
 };
 use actix_web::{HttpResponse, Responder, post, web};
 use chrono::NaiveDate;
@@ -30,10 +31,15 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         Err(_) => return Ok(HttpResponse::BadRequest().finish()),
     };
 
-    let video = with_transaction_value(move |transaction| {
-        let Some(mut video) = Video::by_id(request.id, transaction)? else {
-            return Ok(None);
+    let actor = auth::claims_from_token(&request.token)
+        .map(|claims| Actor::admin(claims.discord_id))
+        .unwrap_or_else(Actor::anonymous);
+
+    let video = with_transaction_value_audited(move |transaction| {
+        let Some(original) = Video::by_id(request.id, transaction)? else {
+            return Ok((None, Vec::new()));
         };
+        let mut video = original.clone();
 
         video.date = date;
         video.title = request.title;
@@ -41,10 +47,16 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         video.duration = request.duration;
 
         if video.update(transaction)? == 0 {
-            return Ok(None);
+            return Ok((None, Vec::new()));
         }
 
-        Ok(Some(video))
+        let record = AuditRecord::new(Category::Video, actor, "video.update")
+            .target("video", video.id)
+            .before(&original)
+            .after(&video)
+            .source("web:/api/video/update");
+
+        Ok((Some(video), vec![record]))
     })
     .await?;
 

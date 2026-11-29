@@ -24,6 +24,15 @@ pub struct Penalty {
     pub history: Vec<(i32, NaiveDate)>,
 }
 
+/// Result of a delete that also reports how the remaining rows were renumbered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeleteReport {
+    /// Number of rows deleted.
+    pub deleted: usize,
+    /// `(old_id, new_id)` for every row shifted down by the compaction.
+    pub reindexed: Vec<(i64, i64)>,
+}
+
 impl TryFrom<&Row<'_>> for Penalty {
     type Error = rusqlite::Error;
 
@@ -205,14 +214,44 @@ impl Penalty {
         Ok(affected as usize)
     }
 
+    /// Delete this row, returning the number of rows removed.
+    ///
+    /// Kept as the plain-call wrapper; handlers that need the reindex details
+    /// use [`Self::delete_with_report`].
+    #[allow(dead_code)]
     pub fn delete(&self, transaction: &Transaction) -> Result<usize, ServerError> {
+        Ok(self.delete_with_report(transaction)?.deleted)
+    }
+
+    /// Delete this row and report which later rows were renumbered by the
+    /// gap-free compaction.
+    pub fn delete_with_report(
+        &self,
+        transaction: &Transaction,
+    ) -> Result<DeleteReport, ServerError> {
+        let mut statement =
+            transaction.prepare("SELECT id FROM penalty WHERE id > ?1 ORDER BY id")?;
+        let later_ids = statement
+            .query_map([self.id], |row| row.get::<_, i64>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        drop(statement);
+
         let affected = transaction.execute("DELETE FROM penalty WHERE id = ?1", [self.id])?;
 
-        if affected > 0 {
+        let reindexed = if affected > 0 {
             compact_ids_after(self.id, transaction)?;
-        }
+            later_ids
+                .into_iter()
+                .map(|old_id| (old_id, old_id - 1))
+                .collect()
+        } else {
+            Vec::new()
+        };
 
-        Ok(affected)
+        Ok(DeleteReport {
+            deleted: affected as usize,
+            reindexed,
+        })
     }
 }
 
@@ -401,6 +440,36 @@ mod tests {
         next.insert(&tran)?;
         assert_eq!(next.id, 3);
         tran.commit()?;
+
+        Ok(())
+    }
+
+    #[test]
+    fn delete_with_report_records_reindexed_ids() -> Result<(), ServerError> {
+        let mut conn = setup_conn()?;
+        let mut penalties = Vec::new();
+        let tran = conn.transaction()?;
+        for name in ["A", "B", "C"] {
+            let mut penalty = sample_penalty(name);
+            penalty.insert(&tran)?;
+            penalties.push(penalty);
+        }
+        tran.commit()?;
+
+        let tran = conn.transaction()?;
+        let report = penalties[1].delete_with_report(&tran)?;
+        assert_eq!(report.deleted, 1);
+        assert_eq!(report.reindexed, vec![(3, 2)]);
+        tran.commit()?;
+
+        let tran = conn.transaction()?;
+        let all = Penalty::all(&tran, None, 0)?;
+        assert_eq!(all.iter().map(|p| p.id).collect::<Vec<_>>(), vec![1, 2]);
+        assert_eq!(
+            all.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
+            vec!["A", "C"]
+        );
+        tran.finish()?;
 
         Ok(())
     }

@@ -1,7 +1,8 @@
 use crate::{
+    audit::{Actor, AuditRecord, Category},
     database::image::Image,
     error::ServerError,
-    webpage::{auth, with_transaction_value},
+    webpage::{auth, with_transaction_value_audited},
 };
 use actix_multipart::Multipart;
 use actix_web::{HttpResponse, Responder, post};
@@ -85,11 +86,21 @@ pub async fn handler(mut payload: Multipart) -> Result<impl Responder, ServerErr
 
     let name = Uuid::new_v5(&Uuid::NAMESPACE_OID, &data);
 
-    let (url, existed) = with_transaction_value(move |transaction| {
+    let actor = auth::claims_from_token(&token)
+        .map(|claims| Actor::admin(claims.discord_id))
+        .unwrap_or_else(Actor::anonymous);
+
+    let (url, existed) = with_transaction_value_audited(move |transaction| {
         // Check if image already exists
         if Image::by_name(&name, transaction)?.is_some() {
-            return Ok((format!("/api/image/get/{}", name), true));
+            return Ok(((format!("/api/image/get/{}", name), true), Vec::new()));
         }
+
+        let after = json!({
+            "name": name.to_string(),
+            "mime": &mime,
+            "bytes": data.len(),
+        });
 
         let mut image = Image {
             id: 0, // will be set by insert
@@ -100,7 +111,12 @@ pub async fn handler(mut payload: Multipart) -> Result<impl Responder, ServerErr
 
         image.insert(transaction)?;
 
-        Ok((format!("/api/image/get/{}", name), false))
+        let record = AuditRecord::new(Category::Image, actor, "image.upload")
+            .target("image", name)
+            .after_json(after)
+            .source("web:/api/image/upload");
+
+        Ok(((format!("/api/image/get/{}", name), false), vec![record]))
     })
     .await?;
 
