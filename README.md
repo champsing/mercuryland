@@ -2,7 +2,7 @@
 
 > 水星人的夢幻樂園 — 惡靈 Oreki（Mercury Man）粉絲社群官方網站
 
-[![Version](https://img.shields.io/badge/version-2.23.1-blue)](https://github.com/champsing/mercuryland)
+[![Version](https://img.shields.io/badge/version-2.25.0-blue)](https://github.com/champsing/mercuryland)
 [![License](https://img.shields.io/badge/license-Apache%202.0-green)](./LICENSE)
 [![Website](https://img.shields.io/badge/website-mercuryland.pp.ua-brightgreen)](https://mercuryland.pp.ua)
 [![Check](https://github.com/champsing/mercuryland/actions/workflows/check.yml/badge.svg)](https://github.com/champsing/mercuryland/actions/workflows/check.yml)
@@ -16,7 +16,7 @@
 
 後端是一個 **Rust** 二進位檔（edition 2024），在 tokio 執行環境中並行運行三個任務：
 
-1. **Web API**：actix-web，監聽 `0.0.0.0:8080`，提供 23 條已註冊的 `/api` 路由。
+1. **Web API**：actix-web，監聽 `0.0.0.0:8080`，提供 24 條已註冊的 `/api` 路由。
 2. **Discord 機器人**：poise / serenity，提供 10 個頂層斜線指令（含子指令共 20 個）。
 3. **YouTube 監聽器**：每 60 秒檢查直播狀態，透過 YouTube Data API v3 讀取聊天室並即時計幣。
 
@@ -50,6 +50,7 @@
 - [測試](#測試)
 - [CI/CD](#cicd)
 - [部署](#部署)
+- [稽核紀錄（Audit Log）](#稽核紀錄audit-log)
 - [專案結構](#專案結構)
 - [第三方整合](#第三方整合)
 - [開發者備註](#開發者備註)
@@ -73,7 +74,7 @@
 |  webpage::run |  |  discord::run  |  |    youtube::run     |
 |  actix-web 4  |  | poise/serenity |  | YouTube Data API v3 |
 |  HTTP :8080   |  |  10 個頂層指令  |  | 直播聊天室監聽 (60s)  |
-|  23 條 API    |  |  20 個含子指令  |  | 水星幣即時計幣       |
+|  24 條 API    |  |  20 個含子指令  |  | 水星幣即時計幣       |
 +---------------+  +----------------+  +---------------------+
 ```
 
@@ -245,15 +246,16 @@
 - `https://mercuryland.pp.ua`
 - `https://www.mercuryland.pp.ua`
 
-管理員路由需要驗證 JWT。驗證方式依 handler 而異：`/api/setting/*` 使用 `Authorization: Bearer <token>`；VOD、懲罰、轉盤與圖片上傳則讀取請求 body／multipart 中的 `token` 欄位。前端 axios 攔截器會在非白名單請求自動加上 Bearer；白名單包含 penalty list、penalty detail、video list、leaderboard、auth login 與 ping。
+管理員路由需要驗證 JWT。驗證方式依 handler 而異：`/api/setting/*` 使用 `Authorization: Bearer <token>`；VOD、懲罰、轉盤與圖片上傳則讀取請求 body／multipart 中的 `token` 欄位。前端 axios 攔截器會在非白名單請求自動加上 Bearer；白名單包含 penalty list、penalty detail、video list、leaderboard、auth login、auth logout 與 ping。
 
 ### 認證
 
-| 方法 | 路徑              | 說明                              | 權限 |
-| ---- | ----------------- | --------------------------------- | ---- |
-| GET  | `/api/ping`       | 健康檢查                          | 公開 |
-| POST | `/api/auth/login` | 以 Discord `/auth` 驗證碼換取 JWT | 公開 |
-| POST | `/api/auth/tick`  | JWT 續期（新的 1 小時有效期）     | 公開 |
+| 方法 | 路徑               | 說明                              | 權限 |
+| ---- | ------------------ | --------------------------------- | ---- |
+| GET  | `/api/ping`        | 健康檢查                          | 公開 |
+| POST | `/api/auth/login`  | 以 Discord `/auth` 驗證碼換取 JWT | 公開 |
+| POST | `/api/auth/tick`   | JWT 續期（新的 1 小時有效期）     | 公開 |
+| POST | `/api/auth/logout` | 撤銷 JWT（記憶體內登出）          | 公開 |
 
 ### 轉盤
 
@@ -300,7 +302,7 @@
 | POST | `/api/image/upload`     | 以 multipart 上傳圖片  | 管理員 |
 | GET  | `/api/image/get/{name}` | 依 UUIDv5 名稱取得圖片 | 公開   |
 
-> 已註冊路由共 **23 條**。管理員判定方式：後端解碼 JWT 取得 Discord 使用者 ID，與 `data/config.json` 的 `discord.admin` 清單比對。
+> 已註冊路由共 **24 條**。管理員判定方式：後端解碼 JWT 取得 Discord 使用者 ID，與 `data/config.json` 的 `discord.admin` 清單比對。
 
 ---
 
@@ -478,6 +480,7 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 | --------------- | ------------------------------------------------- |
 | `DISCORD_TOKEN` | Discord Bot Token                                 |
 | `YOUTUBE_TOKEN` | YouTube OAuth 用戶端密鑰 JSON（Device Flow 使用） |
+| `AUDIT_LOG_DIR` | 稽核日誌目錄；預設為相對於工作目錄的 `logs`       |
 
 ### 設定檔
 
@@ -495,6 +498,7 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 
 - `data/sqlite.db`：SQLite 資料庫（WAL 模式）
 - `data/youtube.secret`：Device Flow 取得的 OAuth token（首次啟動後產生）
+- `logs/`：稽核日誌（每日依分類分檔，可用 `AUDIT_LOG_DIR` 覆寫）
 
 > 首次啟動 YouTube 監聽器時，若 `data/youtube.secret` 不存在，機器人會私訊第一位管理員 Device Flow 驗證碼，完成授權後才會開始監聽。
 
@@ -617,6 +621,113 @@ npm run format:check
 
 ---
 
+## 稽核紀錄（Audit Log）
+
+管理員與機器人的重要寫入操作都會寫入稽核日誌，方便事後追查誰在何時改了什麼。稽核是旁路行為：寫入失敗只會記錄錯誤，**不會讓業務操作失敗**。
+
+### 部署與路徑
+
+- 容器內目錄由環境變數 `AUDIT_LOG_DIR` 指定；預設為相對於容器工作目錄 `/mercury` 的 `logs`。
+- 正式部署建議把主機的 `/home/champsing/custom_apps/mercury/logs` 掛載到容器的 `/mercury/logs`。
+- 建立主機目錄（Docker 映像預設以 root 身分執行，該目錄必須可寫）：
+
+```sh
+mkdir -p /home/champsing/custom_apps/mercury/logs
+```
+
+compose 片段：
+
+<!-- prettier-ignore -->
+```yaml
+    environment:
+      - DISCORD_TOKEN=${DISCORD_TOKEN}
+      - YOUTUBE_TOKEN=${YOUTUBE_TOKEN}
+      - AUDIT_LOG_DIR=/mercury/logs
+    volumes:
+      - /home/champsing/custom_apps/mercury/data:/mercury/data
+      - /home/champsing/custom_apps/mercury/logs:/mercury/logs
+```
+
+### 檔案格式
+
+- 檔名：`logs/{category}-YYYY-MM-DD.log`；日期以 UTC+8 跨日切換。
+- 每行一個 UTF-8 JSON 物件（JSON Lines），時間為含毫秒的 RFC3339，時區固定 `+08:00`。
+- 範例（未使用的欄位會是 `null`）：
+
+<!-- prettier-ignore -->
+```json
+{"schema":1,"time":"2026-11-30T21:03:21.123+08:00","category":"penalty","actor":{"kind":"admin","id":"000000000000000000"},"action":"penalty.insert","target":{"table":"penalty","id":"42"},"before":null,"after":{"id":42,"date":"2026-12-01","name":"喝水","detail":"<p>喝水 3000ml</p>","state":0,"history":[]},"amount":null,"balance":null,"source":"web:/api/penalty/insert","extra":null}
+```
+
+| 欄位                     | 說明                                                      |
+| ------------------------ | --------------------------------------------------------- |
+| `schema`                 | 格式版本，目前為 `1`                                      |
+| `time`                   | UTC+8 的 RFC3339 時間（含毫秒）                           |
+| `category`               | 分類，同時決定檔名                                        |
+| `actor.kind`／`actor.id` | 操作者類型與識別碼                                        |
+| `action`                 | 動作名稱（見下表）                                        |
+| `target`                 | 受影響的資料表與 id                                       |
+| `before`／`after`        | 變更前後的資料（已消毒）                                  |
+| `amount`／`balance`      | 水星幣異動量與異動後餘額                                  |
+| `source`                 | 來源，例如 `web:/api/penalty/insert`、`youtube:live_chat` |
+| `extra`                  | 其他補充資訊                                              |
+
+### 分類與動作
+
+| 分類      | 動作                                                                                                    |
+| --------- | ------------------------------------------------------------------------------------------------------- |
+| `auth`    | `auth.code_issued`、`auth.login`、`auth.login_failed`、`auth.logout`                                    |
+| `penalty` | `penalty.insert`、`penalty.update`、`penalty.update_detail`、`penalty.update_history`、`penalty.delete` |
+| `video`   | `video.insert`、`video.update`、`video.delete`、`video.upload_summary`                                  |
+| `image`   | `image.upload`                                                                                          |
+| `setting` | `setting.config_set`                                                                                    |
+| `wheel`   | `wheel.submit`                                                                                          |
+| `coin`    | `coin.earn`、`coin.adjust`、`coin.purchase_booster`、`coin.purchase_overtime`                           |
+| `user`    | `user.link`、`user.unlink`                                                                              |
+| `vote`    | `vote.message_id_set`                                                                                   |
+
+### 操作者類型
+
+| `actor.kind` | 說明                                             |
+| ------------ | ------------------------------------------------ |
+| `admin`      | Web JWT 管理員，`id` 為 Discord 使用者 ID        |
+| `discord`    | Discord 斜線指令                                 |
+| `youtube`    | YouTube 直播聊天室                               |
+| `system`     | 系統自動行為                                     |
+| `anonymous`  | 未帶有效 token 的 web 請求（僅記錄可取得的部分） |
+
+### 隱私與消毒
+
+- 不記錄圖片 BLOB、JWT 或明文的驗證碼。
+- 超過 32 KiB 的字串會替換為 `{"truncated":true,"len":…,"sha256":…,"preview":…}`。
+- `data`、`token`、`secret`、`authorization` 等金鑰（不分大小寫、遞迴）會整個移除。
+- 登入 IP 屬於個人資料，請依隱私權政策妥善保存與存取。
+
+### 失敗與保存
+
+- 稽核寫入失敗只會在一般日誌記錄錯誤，業務操作照常完成。
+- 若日誌目錄無法建立／寫入，啟動時會記錄錯誤並停用稽核，服務仍可運作。
+- `scripts/prune-audit-logs.sh` 會把超過 7 天的 `*.log` 以 `gzip -9` 壓縮，並刪除超過 30 天的 `*.log.gz`；可用參數調整，`DRY_RUN=1` 只印出指令而不執行。
+- cron 範例：
+
+```cron
+15 4 * * * /home/champsing/custom_apps/mercury/scripts/prune-audit-logs.sh /home/champsing/custom_apps/mercury/logs 7 30
+```
+
+### 登入與登出
+
+- Web JWT 目前帶有 Discord 使用者 ID（`discord_id`），管理員身分直接取自 token。
+- `POST /api/auth/logout` 會在記憶體中撤銷 token 並寫入 `auth.logout`；撤銷表在伺服器重啟後清空。
+- 直接關閉分頁或 token 自然到期**不會**產生登出稽核紀錄。
+
+### 與 R2 備份的關係
+
+- 既有的 `r2_backup.sh` 只快照 `data/sqlite.db`；稽核日誌預設留在主機本機，不會進入資料庫備份。
+- 若要長期歸檔，請在清理前把日誌同步到**另一個 R2 前綴**，並在該前綴設定生命週期規則。
+- 不要把日誌加入 `/api/setting/backup` 的下載內容。
+
+---
+
 ## 專案結構
 
 ```
@@ -651,6 +762,7 @@ mercuryland/
 │   ├── lib.rs                        # 模組宣告
 │   ├── config.rs                     # .env、data/config.json、驗證碼狀態
 │   ├── error.rs                      # ServerError
+│   ├── audit.rs                      # JSONL 稽核日誌寫入器（每日依分類分檔）
 │   ├── webpage/                      # actix-web API
 │   │   ├── mod.rs                    # 23 條路由註冊、CORS、匿名快取啟動
 │   │   ├── auth/                     # login、tick、JWT 驗證
@@ -671,7 +783,8 @@ mercuryland/
 ├── styles/                           # style.css、va-modal-glass.css、welcome-animations.css
 ├── public/                           # 圖示、歡迎頁圖片、音效、Google 驗證與 .well-known
 ├── data/                             # 執行期資料（sqlite.db、config.json、youtube.secret）
-├── scripts/                          # 懲罰歷史整理腳本（calc_history.py、read_history.py）
+├── logs/                             # 稽核日誌（執行期產生，預設 logs/，不進版控）
+├── scripts/                          # 懲罰歷史整理與稽核日誌清理（prune-audit-logs.sh）
 ├── insert_latest.py                  # 一次性資料匯入輔助腳本
 ├── .github/workflows/                # check.yml、publish.yml、build.yml
 ├── Dockerfile

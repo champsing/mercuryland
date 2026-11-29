@@ -41,7 +41,7 @@ Run backend and frontend in two terminals during local dev; the frontend auto-ta
 
 Single tokio binary (`src/main.rs`) runs three tasks; on error each logs and restarts after 60s; Ctrl+C triggers graceful shutdown:
 
-1. **`webpage::run`** — actix-web API on :8080, ~22 routes under `/api`, CORS allowlist `localhost:5173` + `mercuryland.pp.ua`.
+1. **`webpage::run`** — actix-web API on :8080, 24 routes under `/api`, CORS allowlist `localhost:5173` + `mercuryland.pp.ua`.
 2. **`discord::run`** — poise/serenity bot, slash commands (all Traditional Chinese).
 3. **`youtube::run`** — YouTube live-chat listener, polls every 60s, awards Mercury Coin.
 
@@ -52,6 +52,7 @@ Source layout:
 - `src/coin/` — Mercury Coin rules and chat-command handling.
 - `src/discord/`, `src/youtube/` — bot and live-chat listener.
 - `src/config.rs`, `src/error.rs`, `src/lib.rs` — config, error type, module root.
+- `src/audit.rs` — thread-safe JSONL audit writer; one daily file per category under `AUDIT_LOG_DIR` (default `logs`).
 - `web/` — SPA: `router.ts` (10 routes plus a catch-all 404 page), `components/` (per-feature folders), `composables/`, `assets/data/` (static JSON).
 
 ## Conventions
@@ -62,6 +63,7 @@ Source layout:
 - Vue components use `<script setup>` + TypeScript; composables live in `web/composables/` as `*.ts` with a colocated `*.test.ts`.
 - Frontend path aliases (defined in both `vite.config.ts` and `vitest.config.ts`): `@` → `./web`, `@assets` → `./web/assets`, `@styles` → `./styles`, `@components` → `./web/components`, `@composables` → `./web/composables`. Keep both configs in sync.
 - Rust modules are declared in `src/lib.rs`; binary entry is `src/main.rs`.
+- **Audit logging**: instrument at the domain call site (web handler, Discord command, coin/YouTube path), never in `src/database/*`, so each event is recorded once. Web writes use `webpage::with_transaction_value_audited`; its closure returns `(value, Vec<AuditRecord>)` and the records are emitted only after the commit succeeds. Discord/coin/YouTube code calls `audit::record(...)` immediately after `transaction.commit()` and before any long `.await`. Records append to daily `{category}-YYYY-MM-DD.log` files under `AUDIT_LOG_DIR` (default `logs`, relative to the working directory); `scripts/prune-audit-logs.sh` compresses and prunes them. Audit failures are logged and swallowed — never let auditing fail a business operation.
 
 ## Testing
 
@@ -72,6 +74,7 @@ Source layout:
 ## Gotchas
 
 - **JWT secret is randomly generated on every boot** — server restart invalidates all sessions; admins re-login. This is intentional (no permanent admin session).
+- **Web JWTs carry the Discord user ID** (`discord_id` claim), so admin identity comes from the token rather than a second lookup. `POST /api/auth/logout` revokes the token in memory until its expiry; the revocation map is cleared on restart along with every session.
 - **Admin auth** is a static allowlist: decode JWT → Discord user ID → compare against `discord.admin` in `data/config.json`. No OAuth.
 - **All SQLite access goes through `webpage::with_transaction_value` (or `webpage::run_blocking`)** so the synchronous `rusqlite` work runs on the blocking pool instead of an actix worker thread. The closure must return `Send + 'static` data; build the `HttpResponse` afterwards.
 - **No foreign-key constraints** — all cross-table relations are implicit/logical. Enforcement (`PRAGMA foreign_keys=ON`) is on, so add FKs deliberately and migrate existing data first.
@@ -80,6 +83,7 @@ Source layout:
 - **Penalty IDs are gap-free, and therefore shift on every delete**: `Penalty::delete` compacts the ids of all later rows, and migration 013 renumbered legacy gaps. Don't add an `AUTOINCREMENT` sequence to `penalty.id`; it would reintroduce gaps. Clients must not cache a penalty id across mutations — reload the list after a delete/update (the admin edit button is disabled while the list is stale). A single detail fetch before editing narrows the window further.
 - **`/api/penalty/list` is paginated** (`?limit=&offset=`, page size capped at 1000) and returns `X-Total-Count`; every row carries the full `detail`/`history`, so the list can drive the read-only detail modal without a second request. The frontend loads every page in the background at 500 rows per request.
 - **`data/`** holds runtime state and secrets (`sqlite.db`, `config.json`, `youtube.secret`). Never commit secrets.
+- **`logs/`** holds host-local audit JSONL, written by `src/audit.rs` under `AUDIT_LOG_DIR` (default `logs`). It is not part of `data/sqlite.db` backups; `scripts/prune-audit-logs.sh` handles retention.
 - **`.env`** (gitignored) supplies `DISCORD_TOKEN` and `YOUTUBE_TOKEN` (YouTube OAuth client-secret JSON for Device Flow).
 - **Images** are stored in SQLite as BLOBs keyed by UUIDv5 (content-hash-derived) filenames.
 - **CORS / API origin** is fixed in two places: the backend allowlist and `BASE_URL` in `web/composables/utils.ts` (switches between `127.0.0.1:8080` dev and `api.mercuryland.pp.ua` prod).
