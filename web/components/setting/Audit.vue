@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import {
     AUDIT_PAGE_SIZE,
+    fetchActorProfiles,
     fetchAuditPage,
+    type ActorProfile,
     type AuditRecord,
 } from "@/composables/audit";
 import { useAuthState } from "@/composables/authState";
 import { formatDate, parseDate } from "@/composables/utils";
-import { computed, ref, watch } from "vue";
+import { BrandDiscord, BrandYoutube, Gavel } from "@vicons/tabler";
+import { computed, ref, watch, type Component } from "vue";
 import { RouterLink } from "vue-router";
 import { VaDateInput, VaIcon, VaInput, VaModal } from "vuestic-ui";
 
@@ -72,6 +75,8 @@ const actionFilter = ref("");
 
 const items = ref<AuditRecord[]>([]);
 const total = ref(0);
+const actorProfiles = ref<Record<string, ActorProfile>>({});
+const pendingActorIds = new Set<string>();
 const isLoading = ref(false);
 const isLoadingMore = ref(false);
 const hasLoaded = ref(false);
@@ -79,10 +84,26 @@ const loadError = ref("");
 const selectedRecord = ref<AuditRecord | null>(null);
 const detailOpen = ref(false);
 
+const selectedProfile = computed(() =>
+    selectedRecord.value ? actorProfile(selectedRecord.value) : null,
+);
+
+const selectedSource = computed(() =>
+    selectedRecord.value ? actorSource(selectedRecord.value) : null,
+);
+
 // Cancels stale responses when filters change while a request is in flight.
 let loadToken = 0;
 
 const hasMore = computed(() => items.value.length < total.value);
+
+const rows = computed(() =>
+    items.value.map((record) => ({
+        record,
+        profile: actorProfile(record),
+        source: actorSource(record),
+    })),
+);
 
 function categoryLabel(category: string): string {
     return categoryStyles[category]?.label ?? category;
@@ -107,6 +128,96 @@ function actorLabel(record: AuditRecord): string {
     return record.actor.id
         ? `${record.actor.kind}:${record.actor.id}`
         : record.actor.kind;
+}
+
+interface ActorSource {
+    icon: Component;
+    class: string;
+    label: string;
+}
+
+/** Source badges make the platform obvious at a glance. */
+const ACTOR_SOURCES: Record<string, ActorSource> = {
+    discord: {
+        icon: BrandDiscord,
+        class: "text-indigo-400",
+        label: "Discord",
+    },
+    youtube: {
+        icon: BrandYoutube,
+        class: "text-red-400",
+        label: "YouTube",
+    },
+    admin: {
+        icon: Gavel,
+        class: "text-amber-300",
+        label: "管理員",
+    },
+};
+
+function actorSource(record: AuditRecord): ActorSource | null {
+    return ACTOR_SOURCES[record.actor.kind] ?? null;
+}
+
+function actorProfile(record: AuditRecord): ActorProfile | null {
+    const platform = record.actor.kind === "youtube" ? "youtube" : "discord";
+    return actorProfiles.value[`${platform}:${record.actor.id}`] ?? null;
+}
+
+/** YouTube channel names are not handles, so only Discord gets the @ prefix. */
+function profileLabel(profile: ActorProfile): string {
+    return profile.platform === "discord"
+        ? `@${profile.handle}`
+        : profile.handle;
+}
+
+/** Fetch platform profiles for actors not yet resolved. Cosmetic only: errors
+ *  leave the raw kind:id label in place. */
+async function loadActorProfiles() {
+    const records = items.value;
+    const discordIds = [
+        ...new Set(
+            records
+                .filter(
+                    (record) =>
+                        record.actor.kind === "admin" ||
+                        record.actor.kind === "discord",
+                )
+                .map((record) => record.actor.id)
+                .filter(Boolean),
+        ),
+    ].filter(
+        (id) =>
+            !(`discord:${id}` in actorProfiles.value) &&
+            !pendingActorIds.has(`discord:${id}`),
+    );
+    const youtubeIds = [
+        ...new Set(
+            records
+                .filter((record) => record.actor.kind === "youtube")
+                .map((record) => record.actor.id)
+                .filter(Boolean),
+        ),
+    ].filter(
+        (id) =>
+            !(`youtube:${id}` in actorProfiles.value) &&
+            !pendingActorIds.has(`youtube:${id}`),
+    );
+    if (!discordIds.length && !youtubeIds.length) return;
+
+    const pendingKeys = [
+        ...discordIds.map((id) => `discord:${id}`),
+        ...youtubeIds.map((id) => `youtube:${id}`),
+    ];
+    pendingKeys.forEach((key) => pendingActorIds.add(key));
+    try {
+        const profiles = await fetchActorProfiles(discordIds, youtubeIds);
+        actorProfiles.value = { ...actorProfiles.value, ...profiles };
+    } catch {
+        // Keep the fallback label; profiles are not essential to reading a log.
+    } finally {
+        pendingKeys.forEach((key) => pendingActorIds.delete(key));
+    }
 }
 
 function formatTime(time: string): string {
@@ -158,6 +269,7 @@ async function load(reset: boolean) {
         items.value = reset ? page.items : [...items.value, ...page.items];
         total.value = page.total;
         hasLoaded.value = true;
+        void loadActorProfiles();
     } catch (error) {
         if (token !== loadToken) return;
 
@@ -211,6 +323,8 @@ watch(
         loadToken++;
         items.value = [];
         total.value = 0;
+        actorProfiles.value = {};
+        pendingActorIds.clear();
         hasLoaded.value = false;
         loadError.value = "";
         detailOpen.value = false;
@@ -411,15 +525,15 @@ watch(
 
                     <div class="flex flex-col gap-1.5">
                         <article
-                            v-for="(record, index) in items"
-                            :key="`${record.time}-${record.action}-${index}`"
+                            v-for="(row, index) in rows"
+                            :key="`${row.record.time}-${row.record.action}-${index}`"
                             role="button"
                             tabindex="0"
-                            :aria-label="`檢視稽核紀錄：${record.action}（${formatTime(record.time)}）`"
+                            :aria-label="`檢視稽核紀錄：${row.record.action}（${formatTime(row.record.time)}）`"
                             class="flex cursor-pointer flex-col gap-2 rounded-xl border border-zinc-700/40 bg-zinc-800/40 px-4 py-3 backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#5bc6a1]/40 hover:bg-zinc-700/40 hover:shadow-[0_8px_32px_rgba(0,0,0,0.35)] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60 md:grid md:grid-cols-[11rem_minmax(0,1fr)_11rem_6rem] md:items-center md:gap-3 md:py-2.5"
-                            @click="openDetail(record)"
-                            @keydown.enter.prevent="openDetail(record)"
-                            @keydown.space.prevent="openDetail(record)"
+                            @click="openDetail(row.record)"
+                            @keydown.enter.prevent="openDetail(row.record)"
+                            @keydown.space.prevent="openDetail(row.record)"
                         >
                             <div
                                 class="flex items-center justify-between gap-2 md:block"
@@ -427,16 +541,16 @@ watch(
                                 <time
                                     class="text-xs font-semibold text-zinc-300 tabular-nums"
                                 >
-                                    {{ formatTime(record.time) }}
+                                    {{ formatTime(row.record.time) }}
                                 </time>
                                 <span
                                     class="md:hidden"
                                     :class="[
                                         chipBase,
-                                        categoryChipClass(record.category),
+                                        categoryChipClass(row.record.category),
                                     ]"
                                 >
-                                    {{ categoryLabel(record.category) }}
+                                    {{ categoryLabel(row.record.category) }}
                                 </span>
                             </div>
 
@@ -444,21 +558,52 @@ watch(
                                 <p
                                     class="truncate text-sm font-semibold text-zinc-100"
                                 >
-                                    {{ record.action }}
+                                    {{ row.record.action }}
                                 </p>
                                 <p
-                                    v-if="targetLabel(record)"
+                                    v-if="targetLabel(row.record)"
                                     class="truncate text-xs text-zinc-500"
                                 >
-                                    {{ targetLabel(record) }}
+                                    {{ targetLabel(row.record) }}
                                 </p>
                             </div>
 
                             <div class="min-w-0">
                                 <span
-                                    class="block truncate text-xs text-zinc-400"
+                                    class="flex min-w-0 items-center gap-1.5"
+                                    :title="actorLabel(row.record)"
                                 >
-                                    {{ actorLabel(record) }}
+                                    <img
+                                        v-if="row.profile"
+                                        :src="row.profile.avatarUrl"
+                                        alt=""
+                                        class="h-5 w-5 shrink-0 rounded-full bg-zinc-700 object-cover"
+                                        loading="lazy"
+                                        referrerpolicy="no-referrer"
+                                    />
+                                    <VaIcon
+                                        v-if="row.source"
+                                        size="small"
+                                        :class="['shrink-0', row.source.class]"
+                                        role="img"
+                                        :aria-label="row.source.label"
+                                    >
+                                        <component :is="row.source.icon" />
+                                    </VaIcon>
+                                    <span
+                                        class="truncate text-xs"
+                                        :class="
+                                            row.profile
+                                                ? 'text-zinc-300'
+                                                : 'text-zinc-400'
+                                        "
+                                    >
+                                        {{
+                                            row.profile
+                                                ? profileLabel(row.profile)
+                                                : actorLabel(row.record)
+                                        }}
+                                    </span>
                                 </span>
                             </div>
 
@@ -466,10 +611,10 @@ watch(
                                 <span
                                     :class="[
                                         chipBase,
-                                        categoryChipClass(record.category),
+                                        categoryChipClass(row.record.category),
                                     ]"
                                 >
-                                    {{ categoryLabel(record.category) }}
+                                    {{ categoryLabel(row.record.category) }}
                                 </span>
                             </div>
                         </article>
@@ -555,6 +700,32 @@ watch(
                     <div class="min-w-0">
                         <dt class="text-xs font-medium text-zinc-500">Actor</dt>
                         <dd
+                            v-if="selectedProfile"
+                            class="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-200"
+                            :title="`${selectedRecord.actor.kind} · ${selectedRecord.actor.id}`"
+                        >
+                            <img
+                                :src="selectedProfile.avatarUrl"
+                                alt=""
+                                class="h-6 w-6 rounded-full bg-zinc-700 object-cover"
+                                loading="lazy"
+                                referrerpolicy="no-referrer"
+                            />
+                            <VaIcon
+                                v-if="selectedSource"
+                                size="small"
+                                :class="selectedSource.class"
+                                role="img"
+                                :aria-label="selectedSource.label"
+                            >
+                                <component :is="selectedSource.icon" />
+                            </VaIcon>
+                            <span class="font-medium">{{
+                                profileLabel(selectedProfile)
+                            }}</span>
+                        </dd>
+                        <dd
+                            v-else
                             class="mt-1 break-words font-mono text-xs text-zinc-200"
                         >
                             {{ actorLabel(selectedRecord) }}

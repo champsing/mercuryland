@@ -58,3 +58,63 @@ export async function fetchAuditPage(query: AuditQuery): Promise<AuditPage> {
 
     return { items, total };
 }
+
+export type ActorPlatform = "discord" | "youtube";
+
+export interface ActorProfile {
+    platform: ActorPlatform;
+    id: string;
+    handle: string;
+    avatarUrl: string;
+}
+
+interface ActorProfileResponse {
+    platform: string;
+    /** Serialized as a string because Discord IDs exceed JS's safe integers. */
+    id: string;
+    handle: string;
+    avatar_url: string;
+}
+
+/**
+ * Resolve Discord and YouTube actor IDs to names and avatar URLs.
+ *
+ * Returns a map keyed by `platform:id`. Invalid or blank IDs are skipped; the
+ * caller keeps using its fallback label for those.
+ */
+export async function fetchActorProfiles(
+    discordIds: string[],
+    youtubeIds: string[],
+): Promise<Record<string, ActorProfile>> {
+    const uniqueDiscord = [...new Set(discordIds)].filter((id) =>
+        /^\d+$/.test(id),
+    );
+    const uniqueYoutube = [...new Set(youtubeIds)].filter(
+        (id) => id && !/^\d+$/.test(id),
+    );
+    if (!uniqueDiscord.length && !uniqueYoutube.length) return {};
+
+    const response = await api.get<ActorProfileResponse[]>(
+        "/api/audit/actors",
+        {
+            params: {
+                ids: uniqueDiscord.join(","),
+                youtube: uniqueYoutube.join(","),
+            },
+        },
+    );
+
+    const profiles: Record<string, ActorProfile> = {};
+    for (const item of response.data ?? []) {
+        const platform: ActorPlatform =
+            item.platform === "youtube" ? "youtube" : "discord";
+        const id = String(item.id);
+        profiles[`${platform}:${id}`] = {
+            platform,
+            id,
+            handle: item.handle,
+            avatarUrl: item.avatar_url,
+        };
+    }
+    return profiles;
+}

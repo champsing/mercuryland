@@ -92,6 +92,7 @@ pub async fn run() -> Result<(), ServerError> {
             .service(auth::tick::handler)
             .service(auth::logout::handler)
             .service(audit::list::handler)
+            .service(audit::actors::handler)
             .service(wheel::submit::handler)
             .service(video::list::handler)
             .service(video::upload::handler)

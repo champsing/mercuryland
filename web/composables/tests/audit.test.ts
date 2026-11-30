@@ -7,6 +7,7 @@ vi.mock("@composables/axios", () => ({
 import api from "@composables/axios";
 import {
     AUDIT_PAGE_SIZE,
+    fetchActorProfiles,
     fetchAuditPage,
     type AuditQuery,
     type AuditRecord,
@@ -90,5 +91,60 @@ describe("fetchAuditPage", () => {
 
         expect(page.items).toEqual([]);
         expect(page.total).toBe(0);
+    });
+});
+
+describe("fetchActorProfiles", () => {
+    beforeEach(() => {
+        get.mockReset();
+    });
+
+    it("requests Discord and YouTube IDs separately and maps platform keys", async () => {
+        get.mockResolvedValue({
+            data: [
+                {
+                    platform: "discord",
+                    id: "42",
+                    handle: "logic_f",
+                    avatar_url: "https://cdn.example/42.png",
+                },
+                {
+                    platform: "youtube",
+                    id: "UCabc",
+                    handle: "Some Channel",
+                    avatar_url: "https://yt.example/abc.png",
+                },
+            ],
+        });
+
+        const profiles = await fetchActorProfiles(
+            ["42", "42", "abc"],
+            ["UCabc", "UCabc", ""],
+        );
+
+        expect(get).toHaveBeenCalledWith("/api/audit/actors", {
+            params: { ids: "42", youtube: "UCabc" },
+        });
+        expect(profiles).toEqual({
+            "discord:42": {
+                platform: "discord",
+                id: "42",
+                handle: "logic_f",
+                avatarUrl: "https://cdn.example/42.png",
+            },
+            "youtube:UCabc": {
+                platform: "youtube",
+                id: "UCabc",
+                handle: "Some Channel",
+                avatarUrl: "https://yt.example/abc.png",
+            },
+        });
+    });
+
+    it("skips the request when nothing needs resolving", async () => {
+        const profiles = await fetchActorProfiles(["abc"], [""]);
+
+        expect(get).not.toHaveBeenCalled();
+        expect(profiles).toEqual({});
     });
 });
