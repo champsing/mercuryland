@@ -41,7 +41,7 @@ Run backend and frontend in two terminals during local dev; the frontend auto-ta
 
 Single tokio binary (`src/main.rs`) runs three tasks; on error each logs and restarts after 60s; Ctrl+C triggers graceful shutdown:
 
-1. **`webpage::run`** — actix-web API on :8080, 25 routes under `/api`, CORS allowlist `localhost:5173` + `mercuryland.pp.ua`.
+1. **`webpage::run`** — actix-web API on :8080, 26 routes under `/api`, CORS allowlist `localhost:5173` + `mercuryland.pp.ua`.
 2. **`discord::run`** — poise/serenity bot, slash commands (all Traditional Chinese).
 3. **`youtube::run`** — YouTube live-chat listener, polls every 60s, awards Mercury Coin.
 

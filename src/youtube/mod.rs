@@ -19,8 +19,9 @@ use google_youtube3::{
     },
 };
 use regex::Regex;
+use serde::Serialize;
 use serenity::all::CreateMessage;
-use std::{fs::OpenOptions, future::Future, pin::Pin, time::Duration};
+use std::{fs::OpenOptions, future::Future, pin::Pin, sync::OnceLock, time::Duration};
 use video as h;
 
 pub struct FlowDelegateForDiscord(pub discord::Receiver);
@@ -31,6 +32,43 @@ impl DeviceFlowDelegate for FlowDelegateForDiscord {
     ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
         Box::pin(present_user_code(device_auth_resp, self.0))
     }
+}
+
+/// The authenticated YouTube API client, shared with the web task for
+/// channel-profile lookups in the audit viewer.
+pub type YoutubeApi =
+    YouTube<hyper_rustls::HttpsConnector<hyper_util::client::legacy::connect::HttpConnector>>;
+
+static API: OnceLock<YoutubeApi> = OnceLock::new();
+
+/// A YouTube channel's public identity, used to render audit actors.
+#[derive(Debug, Clone, Serialize)]
+pub struct ChannelProfile {
+    pub id: String,
+    pub name: String,
+    pub avatar_url: String,
+}
+
+/// Resolve a YouTube channel ID to its display name and avatar URL.
+///
+/// Returns `None` before the listener has completed authentication or when the
+/// channel cannot be found.
+pub async fn channel_profile(channel_id: &str) -> Option<ChannelProfile> {
+    let api = API.get()?;
+    let (_, response) = api
+        .channels()
+        .list(&vec!["snippet".to_string()])
+        .add_id(channel_id)
+        .doit()
+        .await
+        .ok()?;
+
+    let snippet = response.items?.into_iter().next()?.snippet?;
+    Some(ChannelProfile {
+        id: channel_id.to_string(),
+        name: snippet.title?,
+        avatar_url: snippet.thumbnails?.default?.url?,
+    })
 }
 
 fn fetch_youtube_channel_id() -> Result<String, ServerError> {
@@ -125,6 +163,9 @@ pub async fn run() -> Result<(), ServerError> {
         .mine(true)
         .doit()
         .await?;
+    // Publish the client only after authentication succeeds, so audit lookups
+    // never start a second device-flow prompt.
+    let _ = API.set(api.clone());
 
     println!("YouTube authentication complete");
 
