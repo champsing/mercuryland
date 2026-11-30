@@ -95,5 +95,6 @@ Source layout:
     - `check.yml` (on PR): `cargo fmt --check`, `cargo test`, Docker build, `vue-tsc --noEmit`, Prettier check, `vite build`, and version-consistency check.
     - `publish.yml` (push to `main`): build frontend, deploy to Cloudflare Pages via `wrangler pages deploy`.
     - `build.yml` (on Cargo.toml version bump): multi-stage Docker build → deploy over cloudflared SSH tunnel → `docker load` + restart.
+- **Backend changes require a version bump.** `build.yml` only runs when the `Cargo.toml` version changes, so a merged Rust change without a bump is never rebuilt or deployed. Any PR that touches backend code must bump `Cargo.toml`, `package.json`, and `package-lock.json` together. Use a patch bump for fixes and optimizations; reserve minor bumps for substantial features.
 - **One logical change per commit.** Split unrelated edits into separate commits (feature, refactor, docs, version bump, dependency update) so each commit can be reviewed and reverted on its own; do not bundle a refactor with a feature or a version bump with unrelated changes.
 - Commit messages are concise; for fuller background and the complete API/DB/Discord reference, see `README.md`.
