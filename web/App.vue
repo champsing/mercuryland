@@ -8,13 +8,16 @@ import { useElementSize } from "@vueuse/core";
 import { Github } from "@vicons/fa";
 import { computed, onBeforeUnmount, onMounted, provide, ref } from "vue";
 import { RouterLink } from "vue-router";
-import { VaButton, VaDivider, VaIcon, useColors } from "vuestic-ui";
+import { VaButton, VaDivider, VaIcon, VaModal, useColors } from "vuestic-ui";
+import { readAppVersion } from "./composables/appVersion";
 import { useAuthState } from "./composables/authState";
 import { backToTop } from "./composables/utils";
 
 useColors().applyPreset("dark");
 
 const authState = useAuthState();
+const appVersion = readAppVersion();
+const aboutOpen = ref(false);
 
 // The footer height differs between desktop (one row) and mobile (copyright
 // plus a 2x2 action grid), so pages that manage their own scroll area measure
@@ -282,6 +285,15 @@ onBeforeUnmount(() => {
                 >
                     <div>Copyright © 2026 The Mercury Land</div>
                     <div class="hidden md:block">保留一切權利。</div>
+                    <button
+                        type="button"
+                        class="inline-flex h-5 w-5 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white/10 hover:text-zinc-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60"
+                        aria-label="關於水星樂園"
+                        title="關於"
+                        @click="aboutOpen = true"
+                    >
+                        <VaIcon name="info" size="small" aria-hidden="true" />
+                    </button>
                 </div>
                 <!-- Mobile: a named 2x2 grid so each action is identifiable
                      without hovering; desktop: the original divider-separated
@@ -348,6 +360,35 @@ onBeforeUnmount(() => {
             </div>
         </footer>
     </div>
+
+    <VaModal
+        v-model="aboutOpen"
+        aria-label="關於水星樂園"
+        hide-default-actions
+        close-button
+        :mobile-fullscreen="false"
+        max-width="480px"
+        z-index="4"
+    >
+        <div class="flex flex-col gap-3 pr-6 text-zinc-200">
+            <header class="flex flex-col gap-1">
+                <h2 class="text-lg font-semibold text-neutral-100">
+                    關於水星樂園
+                </h2>
+                <p class="text-sm text-zinc-400">
+                    水星人的夢幻樂園官方粉絲社群網站。
+                </p>
+            </header>
+            <dl
+                class="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm"
+            >
+                <dt class="text-xs font-medium text-zinc-500">前端版本</dt>
+                <dd class="mt-1 break-all font-mono text-xs text-zinc-200">
+                    {{ appVersion }}
+                </dd>
+            </dl>
+        </div>
+    </VaModal>
 </template>
 
 <style>
