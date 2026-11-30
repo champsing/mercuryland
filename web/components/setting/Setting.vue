@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { useAuthState } from "@composables/authState";
+import { readAppVersion } from "@composables/appVersion";
 import Anonymous from "./Anonymous.vue";
 import AuditCard from "./AuditCard.vue";
 import Backup from "./Backup.vue";
 import Channels from "./Channels.vue";
 
 const authState = useAuthState();
+const appVersion = readAppVersion();
 
 document.title = "系統設定 - 水星人的夢幻樂園";
 </script>
@@ -18,6 +20,9 @@ document.title = "系統設定 - 水星人的夢幻樂園";
                 <p class="mt-1 text-sm text-zinc-400">
                     僅供管理員使用的系統設定頁面。請透過 Discord
                     驗證登入後再進行相關操作。
+                </p>
+                <p class="mt-1 font-mono text-xs text-zinc-500">
+                    前端版本 {{ appVersion }}
                 </p>
             </header>
 
