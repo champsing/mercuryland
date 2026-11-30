@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { useAuthState } from "@composables/authState";
-import { RouterLink } from "vue-router";
-import { VaIcon } from "vuestic-ui";
 import Anonymous from "./Anonymous.vue";
+import AuditCard from "./AuditCard.vue";
 import Backup from "./Backup.vue";
 import Channels from "./Channels.vue";
 
@@ -14,25 +13,12 @@ document.title = "系統設定 - 水星人的夢幻樂園";
 <template>
     <main class="settings-page bg-page-surface">
         <section class="page-content">
-            <header
-                class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
-            >
-                <div class="min-w-0">
-                    <h1 class="text-2xl font-bold text-neutral-100">
-                        系統設定
-                    </h1>
-                    <p class="mt-1 text-sm text-zinc-400">
-                        僅供管理員使用的系統設定頁面。請透過 Discord
-                        驗證登入後再進行相關操作。
-                    </p>
-                </div>
-                <RouterLink
-                    to="/settings/audit"
-                    class="inline-flex shrink-0 items-center justify-center gap-1.5 self-start rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-zinc-200 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60 sm:self-auto"
-                >
-                    <VaIcon name="fact_check" size="small" aria-hidden="true" />
-                    稽核紀錄
-                </RouterLink>
+            <header class="mb-4 min-w-0">
+                <h1 class="text-2xl font-bold text-neutral-100">系統設定</h1>
+                <p class="mt-1 text-sm text-zinc-400">
+                    僅供管理員使用的系統設定頁面。請透過 Discord
+                    驗證登入後再進行相關操作。
+                </p>
             </header>
 
             <div
@@ -62,6 +48,7 @@ document.title = "系統設定 - 水星人的夢幻樂園";
                 <Channels />
                 <Backup />
                 <Anonymous />
+                <AuditCard />
             </div>
         </section>
     </main>
