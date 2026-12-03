@@ -1,4 +1,5 @@
 import api from "@composables/axios";
+import { formatDate } from "@composables/utils";
 
 /** Rows per request. The viewer loads further pages on demand. */
 export const AUDIT_PAGE_SIZE = 100;
@@ -29,12 +30,45 @@ export interface AuditRecord {
 }
 
 export interface AuditQuery {
-    date: string;
+    /** Inclusive start of the date range (`YYYY-MM-DD`). */
+    from: string;
+    /** Inclusive end of the date range (`YYYY-MM-DD`). */
+    to: string;
     category?: string;
     actor?: string;
     action?: string;
     limit?: number;
     offset?: number;
+}
+
+/** A `VaDateInput` range model; either end may be empty. */
+export interface AuditDateRange {
+    start?: Date | null;
+    end?: Date | null;
+}
+
+/**
+ * Normalize a date-range selection into inclusive `from`/`to` strings.
+ *
+ * A one-ended selection becomes a single day, a reversed selection is swapped,
+ * and an empty or invalid selection falls back to `today`.
+ */
+export function auditRangeQuery(
+    range: AuditDateRange | null | undefined,
+    today: Date = new Date(),
+): { from: string; to: string } {
+    const selected = [range?.start, range?.end].filter(
+        (date): date is Date =>
+            date instanceof Date && !Number.isNaN(date.getTime()),
+    );
+    if (!selected.length) {
+        return { from: formatDate(today), to: formatDate(today) };
+    }
+
+    const [earlier, later] = [selected[0], selected[selected.length - 1]].sort(
+        (a, b) => a.getTime() - b.getTime(),
+    );
+    return { from: formatDate(earlier), to: formatDate(later) };
 }
 
 export interface AuditPage {

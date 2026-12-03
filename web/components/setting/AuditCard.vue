@@ -17,7 +17,7 @@ import SettingCard from "./SettingCard.vue";
             <span>開啟稽核紀錄</span>
         </RouterLink>
         <p class="mt-2 text-xs text-zinc-500">
-            可依日期、分類、Actor 與 Action 篩選，並檢視單筆變更內容。
+            可依日期區間、分類、Actor 與 Action 篩選，並檢視單筆變更內容。
         </p>
     </SettingCard>
 </template>

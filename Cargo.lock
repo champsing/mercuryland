@@ -1968,7 +1968,7 @@ checksum = "f8ca58f447f06ed17d5fc4043ce1b10dd205e060fb3ce5b979b8ed8e59ff3f79"
 
 [[package]]
 name = "mercury_land"
-version = "2.25.1"
+version = "2.26.0"
 dependencies = [
  "actix-cors",
  "actix-files",
@@ -1981,6 +1981,7 @@ dependencies = [
  "ctrlc",
  "derive_more 1.0.0",
  "env_logger",
+ "flate2",
  "futures-util",
  "google-youtube3",
  "hmac 0.12.1",

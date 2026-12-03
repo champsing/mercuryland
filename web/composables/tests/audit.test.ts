@@ -7,6 +7,7 @@ vi.mock("@composables/axios", () => ({
 import api from "@composables/axios";
 import {
     AUDIT_PAGE_SIZE,
+    auditRangeQuery,
     fetchActorProfiles,
     fetchAuditPage,
     type AuditQuery,
@@ -35,7 +36,8 @@ describe("fetchAuditPage", () => {
         });
 
         const query: AuditQuery = {
-            date: "2026-11-30",
+            from: "2026-11-01",
+            to: "2026-11-30",
             category: "auth",
             actor: "discord:123456789",
             action: "login",
@@ -58,7 +60,8 @@ describe("fetchAuditPage", () => {
         });
 
         const query: AuditQuery = {
-            date: "2026-11-30",
+            from: "2026-11-01",
+            to: "2026-11-30",
             limit: AUDIT_PAGE_SIZE,
             offset: 200,
         };
@@ -76,7 +79,10 @@ describe("fetchAuditPage", () => {
             headers: {},
         });
 
-        const page = await fetchAuditPage({ date: "2026-11-30" });
+        const page = await fetchAuditPage({
+            from: "2026-11-30",
+            to: "2026-11-30",
+        });
 
         expect(page.total).toBe(1);
     });
@@ -87,7 +93,10 @@ describe("fetchAuditPage", () => {
             headers: { "x-total-count": "0" },
         });
 
-        const page = await fetchAuditPage({ date: "2026-11-30" });
+        const page = await fetchAuditPage({
+            from: "2026-11-30",
+            to: "2026-11-30",
+        });
 
         expect(page.items).toEqual([]);
         expect(page.total).toBe(0);
@@ -146,5 +155,44 @@ describe("fetchActorProfiles", () => {
 
         expect(get).not.toHaveBeenCalled();
         expect(profiles).toEqual({});
+    });
+});
+
+describe("auditRangeQuery", () => {
+    const today = new Date(2026, 11, 4);
+
+    it("falls back to today when the range is empty or invalid", () => {
+        expect(auditRangeQuery(null, today)).toEqual({
+            from: "2026-12-04",
+            to: "2026-12-04",
+        });
+        expect(auditRangeQuery({ start: null, end: null }, today)).toEqual({
+            from: "2026-12-04",
+            to: "2026-12-04",
+        });
+        expect(
+            auditRangeQuery({ start: new Date("invalid"), end: null }, today),
+        ).toEqual({ from: "2026-12-04", to: "2026-12-04" });
+    });
+
+    it("sorts a reversed range ascending", () => {
+        expect(
+            auditRangeQuery(
+                { start: new Date(2026, 10, 30), end: new Date(2026, 10, 1) },
+                today,
+            ),
+        ).toEqual({ from: "2026-11-01", to: "2026-11-30" });
+    });
+
+    it("treats a one-ended selection as a single day", () => {
+        const day = new Date(2026, 10, 30);
+        expect(auditRangeQuery({ start: day, end: null }, today)).toEqual({
+            from: "2026-11-30",
+            to: "2026-11-30",
+        });
+        expect(auditRangeQuery({ start: null, end: day }, today)).toEqual({
+            from: "2026-11-30",
+            to: "2026-11-30",
+        });
     });
 });
