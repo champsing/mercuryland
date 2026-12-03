@@ -211,7 +211,7 @@
 | 頻道設定   | 讀寫 `config` 表中的五個 Discord／YouTube 設定值       |
 | 匿名頻道   | **已停用**（設定頁保留灰色停用卡片；後端模組不再編譯） |
 
-管理設定頁使用新的玻璃卡片版面（`SettingCard`），在手機上會自動堆疊為單欄。桌面版維持三欄，稽核紀錄卡片位於頻道設定卡片的正下方。「稽核紀錄」卡片會開啟 `/settings/audit`（不在主導覽列中）；該頁提供日期、分類、Actor 與 Action 篩選，可展開單筆紀錄檢視變更前後的 JSON 內容，並以每次 100 筆分頁載入、「載入更多」續讀。Actor 欄位會依平台顯示頭像與名稱（Discord 帳號名稱或 YouTube 頻道名稱），並以 Discord／YouTube／管理員圖示標示來源。此頁僅限管理員使用。頁首會顯示前端建置版本（`<package 版本>-<UTC+8 的 YYYYMMDD>+<build UNIX 時間戳>`，由 Vite 寫入 `<head>` 的 `app-version` meta）；頁尾「保留一切權利」旁的 ⓘ 也會開啟「關於」視窗顯示同一個版本。
+管理設定頁使用新的玻璃卡片版面（`SettingCard`），在手機上會自動堆疊為單欄。桌面版維持三欄，稽核紀錄卡片位於頻道設定卡片的正下方。「稽核紀錄」卡片會開啟 `/settings/audit`（不在主導覽列中）；該頁提供日期區間、分類、Actor 與 Action 篩選，可展開單筆紀錄檢視變更前後的 JSON 內容，並以每次 100 筆分頁載入、「載入更多」續讀。Actor 欄位會依平台顯示頭像與名稱（Discord 帳號名稱或 YouTube 頻道名稱），並以 Discord／YouTube／管理員圖示標示來源。此頁僅限管理員使用。頁首會顯示前端建置版本（`<package 版本>-<UTC+8 的 YYYYMMDD>+<build UNIX 時間戳>`，由 Vite 寫入 `<head>` 的 `app-version` meta）；頁尾「保留一切權利」旁的 ⓘ 也會開啟「關於」視窗顯示同一個版本。
 
 ### 其他頁面
 
@@ -308,10 +308,10 @@
 
 ### 稽核
 
-| 方法 | 路徑                | 說明                                                                                   | 權限   |
-| ---- | ------------------- | -------------------------------------------------------------------------------------- | ------ |
-| GET  | `/api/audit/list`   | 稽核日誌列表（`?date=&category=&actor=&action=&limit=&offset=`，回傳 `X-Total-Count`） | 管理員 |
-| GET  | `/api/audit/actors` | 依 Discord／YouTube ID 查詢頭像與名稱（`?ids=`／`?youtube=` 逗號分隔，各上限 100 個）  | 管理員 |
+| 方法 | 路徑                | 說明                                                                                                                                                             | 權限   |
+| ---- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| GET  | `/api/audit/list`   | 稽核日誌列表（`?from=&to=&category=&actor=&action=&limit=&offset=`；`from`／`to` 為含端點的 `YYYY-MM-DD`，最長 366 天；相容舊版 `?date=`；回傳 `X-Total-Count`） | 管理員 |
+| GET  | `/api/audit/actors` | 依 Discord／YouTube ID 查詢頭像與名稱（`?ids=`／`?youtube=` 逗號分隔，各上限 100 個）                                                                            | 管理員 |
 
 > 已註冊路由共 **26 條**。管理員判定方式：後端解碼 JWT 取得 Discord 使用者 ID，與 `data/config.json` 的 `discord.admin` 清單比對。
 
@@ -662,6 +662,7 @@ compose 片段：
 ### 檔案格式
 
 - 檔名：`logs/{category}-YYYY-MM-DD.log`；日期以 UTC+8 跨日切換。
+- 主機端若把舊檔壓縮為 `.log.gz`，稽核檢視器會自動解壓讀取。
 - 每行一個 UTF-8 JSON 物件（JSON Lines），時間為含毫秒的 RFC3339，時區固定 `+08:00`。
 - 範例（未使用的欄位會是 `null`）：
 
@@ -685,17 +686,17 @@ compose 片段：
 
 ### 分類與動作
 
-| 分類      | 動作                                                                                                    |
-| --------- | ------------------------------------------------------------------------------------------------------- |
-| `auth`    | `auth.code_issued`、`auth.login`、`auth.login_failed`、`auth.logout`                                    |
-| `penalty` | `penalty.insert`、`penalty.update`、`penalty.update_detail`、`penalty.update_history`、`penalty.delete` |
-| `video`   | `video.insert`、`video.update`、`video.delete`、`video.upload_summary`                                  |
-| `image`   | `image.upload`                                                                                          |
-| `setting` | `setting.config_set`                                                                                    |
-| `wheel`   | `wheel.submit`                                                                                          |
-| `coin`    | `coin.earn`、`coin.adjust`、`coin.purchase_booster`、`coin.purchase_overtime`                           |
-| `user`    | `user.link`、`user.unlink`                                                                              |
-| `vote`    | `vote.message_id_set`                                                                                   |
+| 分類      | 動作                                                                                                    | 保留期限 |
+| --------- | ------------------------------------------------------------------------------------------------------- | -------- |
+| `auth`    | `auth.code_issued`、`auth.login`、`auth.login_failed`、`auth.logout`                                    | 3 個月   |
+| `penalty` | `penalty.insert`、`penalty.update`、`penalty.update_detail`、`penalty.update_history`、`penalty.delete` | 永久     |
+| `video`   | `video.insert`、`video.update`、`video.delete`、`video.upload_summary`                                  | 永久     |
+| `image`   | `image.upload`                                                                                          | 永久     |
+| `setting` | `setting.config_set`                                                                                    | 永久     |
+| `wheel`   | `wheel.submit`                                                                                          | 6 個月   |
+| `coin`    | `coin.earn`、`coin.adjust`、`coin.purchase_booster`、`coin.purchase_overtime`                           | 6 個月   |
+| `user`    | `user.link`、`user.unlink`                                                                              | 永久     |
+| `vote`    | `vote.message_id_set`                                                                                   | 永久     |
 
 ### 操作者類型
 
@@ -718,7 +719,8 @@ compose 片段：
 
 - 稽核寫入失敗只會在一般日誌記錄錯誤，業務操作照常完成。
 - 若日誌目錄無法建立／寫入，啟動時會記錄錯誤並停用稽核，服務仍可運作。
-- 稽核日誌的保留與清理由主機端的備份腳本負責（目前為 7 天後以 gzip 壓縮、30 天後刪除）；該腳本含有 R2 憑證，刻意不納入此儲存庫，也不會被同步到 R2。應用程式本身只負責寫入日誌，清理一律在主機上進行。
+- 稽核日誌的保留由應用程式依分類管理：啟動時與每隔 24 小時會刪除超過保存期限的 `{category}-YYYY-MM-DD.log`／`.log.gz`。`auth` 保留 3 個月，`coin` 與 `wheel` 保留 6 個月，其餘分類永久保存（見上方分類表）。
+- 主機端備份腳本若仍會刪除稽核日誌，請移除該段刪除邏輯；gzip 壓縮可以保留，應用程式會直接讀取 `.log.gz`。否則永久保存的分類仍會被主機腳本刪掉。該腳本含有 R2 憑證，刻意不納入此儲存庫，也不會被同步到 R2。
 
 ### 登入與登出
 
@@ -729,7 +731,7 @@ compose 片段：
 ### 與 R2 備份的關係
 
 - 既有的 `r2_backup.sh` 只快照 `data/sqlite.db`；稽核日誌預設留在主機本機，不會進入資料庫備份。
-- 主機端備份腳本（含 R2 憑證）不在此儲存庫中；只有資料庫快照會同步到 R2，日誌清理一律在主機上完成。
+- 主機端備份腳本（含 R2 憑證）不在此儲存庫中；只有資料庫快照會同步到 R2。稽核日誌的保留策略改由應用程式負責，請勿再讓該腳本刪除日誌。
 - 若要長期歸檔，請在清理前把日誌同步到**另一個 R2 前綴**，並在該前綴設定生命週期規則。
 - 不要把日誌加入 `/api/setting/backup` 的下載內容。
 
