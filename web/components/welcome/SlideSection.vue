@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from "vue";
-import { useIntersectionObserver } from "@vueuse/core";
+import {
+    useIntersectionObserver,
+    usePreferredReducedMotion,
+} from "@vueuse/core";
 
 const props = defineProps<{
     fade?: boolean;
@@ -9,6 +12,7 @@ const props = defineProps<{
 const target = ref<HTMLElement | null>(null);
 const isVisible = ref(false);
 const rawProgress = ref(0);
+const reducedMotion = usePreferredReducedMotion();
 
 // ---- IntersectionObserver: one-shot entrance trigger (staggered children) ----
 useIntersectionObserver(
@@ -68,6 +72,8 @@ onUnmounted(() => {
 // Derive a smooth opacity value from raw progress:
 // 1.0 at center, plateaus for the middle 40 % of the zone, then fades out
 const slideOpacity = computed(() => {
+    // Under reduced motion the scroll-driven crossfade is disabled.
+    if (reducedMotion.value === "reduce") return 1;
     // In stacked (non-snap) mode the crossfade between slides is disabled so
     // each slide stays fully opaque as it scrolls through the viewport.
     if (props.fade === false) return 1;
@@ -105,5 +111,11 @@ const sectionStyle = computed(
        so the visual crossfade happens even when the scroll itself is instant. */
     transition: opacity 0.2s ease-out;
     will-change: opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .slide-blend {
+        transition: none;
+    }
 }
 </style>

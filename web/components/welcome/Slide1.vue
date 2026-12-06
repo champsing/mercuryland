@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { onMounted, onUnmounted, ref, watch } from "vue";
+import { usePreferredReducedMotion } from "@vueuse/core";
 import { VaIcon } from "vuestic-ui";
 import NextPageButton from "./NextPageButton.vue";
 
@@ -12,6 +13,7 @@ const props = withDefaults(
 
 const slideEl = ref<HTMLElement | null>(null);
 const parallaxY = ref(0);
+const reducedMotion = usePreferredReducedMotion();
 let raf = 0;
 let scrollAncestor: HTMLElement | Window = window;
 
@@ -30,9 +32,20 @@ function onScroll() {
     raf = requestAnimationFrame(() => {
         if (!slideEl.value) return;
         // Use the slide's viewport position (works with any scroll container)
-        parallaxY.value = -slideEl.value.getBoundingClientRect().top * 0.4;
+        parallaxY.value =
+            reducedMotion.value === "reduce"
+                ? 0
+                : -slideEl.value.getBoundingClientRect().top * 0.4;
     });
 }
+
+watch(reducedMotion, () => {
+    if (reducedMotion.value === "reduce") {
+        parallaxY.value = 0;
+    } else {
+        onScroll();
+    }
+});
 
 onMounted(() => {
     if (slideEl.value) {
