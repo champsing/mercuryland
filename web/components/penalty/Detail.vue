@@ -6,6 +6,7 @@ import {
     stateString,
     type PenItem,
 } from "@/composables/penalty";
+import { sanitizeDetailHtml } from "@composables/sanitize";
 import { computed, ref, watch } from "vue";
 import { VaChip, VaModal } from "vuestic-ui";
 import Timeline from "./Timeline.vue";
@@ -30,7 +31,9 @@ watch(
 );
 
 const shown = computed(() => props.modelValue ?? lastPenalty.value);
-const renderedDetail = computed(() => formatDetailHtml(shown.value?.detail));
+const renderedDetail = computed(() =>
+    formatDetailHtml(sanitizeDetailHtml(shown.value?.detail)),
+);
 </script>
 
 <template>

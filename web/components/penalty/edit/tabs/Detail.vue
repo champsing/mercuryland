@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { formatDetailHtml } from "@/composables/penalty.ts";
+import { sanitizeDetailHtml } from "@composables/sanitize";
 import { computed, ref } from "vue";
 import { VaButton, VaTextarea } from "vuestic-ui";
 import AddImage from "../add/Image.vue";
@@ -22,7 +23,9 @@ const emit = defineEmits<{
 const detail = defineModel<string>("detail", { default: "" });
 
 // 🌟 直接使用抽離出來的純函數
-const renderedDetail = computed(() => formatDetailHtml(detail.value));
+const renderedDetail = computed(() =>
+    formatDetailHtml(sanitizeDetailHtml(detail.value)),
+);
 
 const textareaRef = ref<HTMLTextAreaElement>();
 
