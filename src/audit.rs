@@ -5,7 +5,7 @@
 //! Audit failures are never allowed to bubble up into business operations: the
 //! global [`record`] entry point logs and swallows errors.
 
-use chrono::{DateTime, FixedOffset, NaiveDate, SecondsFormat, Utc};
+use chrono::{DateTime, FixedOffset, Months, NaiveDate, SecondsFormat, Utc};
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -14,8 +14,9 @@ use std::env;
 use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
+use std::time::Duration;
 
 /// Audit category; one daily file per category.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
@@ -76,6 +77,29 @@ impl Category {
             _ => None,
         }
     }
+
+    /// How long this category's daily files are retained.
+    pub fn retention(self) -> Retention {
+        match self {
+            Category::Auth => Retention::Months(3),
+            Category::Coin | Category::Wheel => Retention::Months(6),
+            Category::Penalty
+            | Category::Video
+            | Category::Image
+            | Category::Setting
+            | Category::User
+            | Category::Vote => Retention::Forever,
+        }
+    }
+}
+
+/// Retention policy for a category's daily files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Retention {
+    /// Keep every file.
+    Forever,
+    /// Keep files whose date is within this many calendar months of today.
+    Months(u32),
 }
 
 /// Who performed the audited action.
@@ -410,6 +434,100 @@ pub fn record(record: AuditRecord) {
     }
 }
 
+/// Delete expired daily files in `dir`, returning how many were removed.
+///
+/// Both `{stem}-YYYY-MM-DD.log` and `{stem}-YYYY-MM-DD.log.gz` are considered.
+/// Files whose stem is not a known [`Category`] and files whose date cannot be
+/// parsed are left untouched. A missing directory is not an error; individual
+/// delete failures are logged and skipped.
+pub fn prune(dir: &Path, today: NaiveDate) -> io::Result<usize> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(err) => return Err(err),
+    };
+
+    let mut removed = 0;
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(err) => {
+                log::warn!("skipping audit log entry in {}: {err}", dir.display());
+                continue;
+            }
+        };
+
+        let file_name = entry.file_name();
+        let Some(name) = file_name.to_str() else {
+            continue;
+        };
+        let Some((category, date)) = parse_daily_file_name(name) else {
+            continue;
+        };
+        let Retention::Months(months) = category.retention() else {
+            continue;
+        };
+        let Some(cutoff) = today.checked_sub_months(Months::new(months)) else {
+            continue;
+        };
+        if date >= cutoff {
+            continue;
+        }
+
+        let path = entry.path();
+        match fs::remove_file(&path) {
+            Ok(()) => removed += 1,
+            Err(err) => log::warn!("failed to prune audit log {}: {err}", path.display()),
+        }
+    }
+
+    Ok(removed)
+}
+
+/// Parse a daily audit file name into its category and date.
+///
+/// Accepts `{stem}-YYYY-MM-DD.log` and `{stem}-YYYY-MM-DD.log.gz`.
+fn parse_daily_file_name(name: &str) -> Option<(Category, NaiveDate)> {
+    let base = name
+        .strip_suffix(".log.gz")
+        .or_else(|| name.strip_suffix(".log"))?;
+    for category in Category::ALL {
+        let Some(rest) = base.strip_prefix(category.file_stem()) else {
+            continue;
+        };
+        let Some(date_part) = rest.strip_prefix('-') else {
+            continue;
+        };
+        let Ok(date) = NaiveDate::parse_from_str(date_part, "%Y-%m-%d") else {
+            continue;
+        };
+        return Some((category, date));
+    }
+    None
+}
+
+/// Prune the directory named by `AUDIT_LOG_DIR` (default `logs`).
+pub fn prune_default() -> io::Result<usize> {
+    let dir = env::var("AUDIT_LOG_DIR").unwrap_or_else(|_| String::from("logs"));
+    let today = Utc::now().with_timezone(&utc8()).date_naive();
+    prune(Path::new(&dir), today)
+}
+
+/// Prune expired audit files now, then once every 24 hours.
+///
+/// Runs on the blocking pool; failures are logged and never panic.
+pub async fn prune_loop() {
+    loop {
+        match tokio::task::spawn_blocking(prune_default).await {
+            Ok(Ok(0)) => {}
+            Ok(Ok(removed)) => log::info!("audit log pruned {removed} expired file(s)"),
+            Ok(Err(err)) => log::error!("audit log prune failed: {err}"),
+            Err(err) => log::error!("audit log prune task failed: {err}"),
+        }
+        tokio::time::sleep(Duration::from_secs(24 * 60 * 60)).await;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -557,5 +675,68 @@ mod tests {
         for line in &lines {
             serde_json::from_str::<Value>(line).expect("every line must be valid JSON");
         }
+    }
+
+    #[test]
+    fn retention_mapping() {
+        assert_eq!(Category::Auth.retention(), Retention::Months(3));
+        assert_eq!(Category::Coin.retention(), Retention::Months(6));
+        assert_eq!(Category::Wheel.retention(), Retention::Months(6));
+        for category in [
+            Category::Penalty,
+            Category::Video,
+            Category::Image,
+            Category::Setting,
+            Category::User,
+            Category::Vote,
+        ] {
+            assert_eq!(category.retention(), Retention::Forever);
+        }
+    }
+
+    #[test]
+    fn prune_removes_expired_and_keeps_fresh_or_permanent() {
+        let dir = tempfile::tempdir().unwrap();
+        let today = NaiveDate::from_ymd_opt(2026, 12, 4).unwrap();
+
+        let write = |name: &str| fs::write(dir.path().join(name), b"").unwrap();
+
+        // Expired: just before the 3/6-month cutoff.
+        write("auth-2026-09-03.log");
+        write("coin-2026-06-03.log.gz");
+        write("wheel-2026-06-03.log");
+        // Boundary-fresh: exactly at the cutoff is kept.
+        write("auth-2026-09-04.log");
+        write("coin-2026-06-04.log.gz");
+        // Permanent categories are never pruned.
+        write("penalty-2020-01-01.log");
+        write("vote-2020-01-01.log.gz");
+        // Unknown stem, unknown extension, and malformed date are ignored.
+        write("unknown-2020-01-01.log");
+        write("auth-2026-09-03.txt");
+        write("auth-2020-13-99.log");
+
+        let removed = prune(dir.path(), today).unwrap();
+
+        assert_eq!(removed, 3);
+        assert!(!dir.path().join("auth-2026-09-03.log").exists());
+        assert!(!dir.path().join("coin-2026-06-03.log.gz").exists());
+        assert!(!dir.path().join("wheel-2026-06-03.log").exists());
+        assert!(dir.path().join("auth-2026-09-04.log").exists());
+        assert!(dir.path().join("coin-2026-06-04.log.gz").exists());
+        assert!(dir.path().join("penalty-2020-01-01.log").exists());
+        assert!(dir.path().join("vote-2020-01-01.log.gz").exists());
+        assert!(dir.path().join("unknown-2020-01-01.log").exists());
+        assert!(dir.path().join("auth-2026-09-03.txt").exists());
+        assert!(dir.path().join("auth-2020-13-99.log").exists());
+    }
+
+    #[test]
+    fn prune_missing_directory_is_not_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("does-not-exist");
+        let today = NaiveDate::from_ymd_opt(2026, 12, 4).unwrap();
+
+        assert_eq!(prune(&missing, today).unwrap(), 0);
     }
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
     AUDIT_PAGE_SIZE,
+    auditRangeQuery,
     fetchActorProfiles,
     fetchAuditPage,
     type ActorProfile,
@@ -28,7 +29,7 @@ const categoryStyles: Record<string, { label: string; chip: string }> = {
         chip: "border-indigo-400/30 bg-indigo-400/15 text-indigo-200",
     },
     video: {
-        label: "直播隨選",
+        label: "直播",
         chip: "border-emerald-400/30 bg-emerald-400/15 text-emerald-200",
     },
     image: {
@@ -68,7 +69,10 @@ const categoryOptions = [
 const chipBase =
     "inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium";
 
-const selectedDate = ref<Date>(new Date());
+const selectedRange = ref<{ start: Date | null; end: Date | null }>({
+    start: new Date(),
+    end: new Date(),
+});
 const activeCategory = ref("");
 const actorFilter = ref("");
 const actionFilter = ref("");
@@ -238,7 +242,7 @@ function prettyJson(value: unknown): string {
 
 function buildQuery(offset: number) {
     return {
-        date: formatDate(selectedDate.value ?? new Date()),
+        ...auditRangeQuery(selectedRange.value),
         category: activeCategory.value || undefined,
         actor: actorFilter.value.trim() || undefined,
         action: actionFilter.value.trim() || undefined,
@@ -278,7 +282,9 @@ async function load(reset: boolean) {
         loadError.value =
             status === 403
                 ? "請先登入管理員帳號"
-                : "載入稽核紀錄失敗，請稍後再試。";
+                : status === 400
+                  ? "查詢日期區間無效，或超過 366 天上限。"
+                  : "載入稽核紀錄失敗，請稍後再試。";
         hasLoaded.value = true;
     } finally {
         if (token === loadToken) {
@@ -383,12 +389,12 @@ watch(
                 >
                     <div class="audit-filter-bar">
                         <VaDateInput
-                            v-model="selectedDate"
+                            v-model="selectedRange"
                             :format-date="formatDate"
                             :parse-date="parseDate"
                             manual-input
-                            mode="auto"
-                            aria-label="稽核日期"
+                            mode="range"
+                            aria-label="稽核日期區間"
                             class="audit-date min-w-0"
                         />
                         <VaInput

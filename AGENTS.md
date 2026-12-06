@@ -39,7 +39,7 @@ Run backend and frontend in two terminals during local dev; the frontend auto-ta
 
 ## Architecture
 
-Single tokio binary (`src/main.rs`) runs three tasks; on error each logs and restarts after 60s; Ctrl+C triggers graceful shutdown:
+Single tokio binary (`src/main.rs`) runs three restarted tasks plus a detached daily audit-prune task; on error each restarted task logs and retries after 60s; Ctrl+C triggers graceful shutdown:
 
 1. **`webpage::run`** — actix-web API on :8080, 26 routes under `/api`, CORS allowlist `localhost:5173` + `mercuryland.pp.ua`.
 2. **`discord::run`** — poise/serenity bot, slash commands (all Traditional Chinese).
@@ -52,7 +52,7 @@ Source layout:
 - `src/coin/` — Mercury Coin rules and chat-command handling.
 - `src/discord/`, `src/youtube/` — bot and live-chat listener.
 - `src/config.rs`, `src/error.rs`, `src/lib.rs` — config, error type, module root.
-- `src/audit.rs` — thread-safe JSONL audit writer; one daily file per category under `AUDIT_LOG_DIR` (default `logs`). The read-only viewer API (`GET /api/audit/list`) is admin-only and reads `AUDIT_LOG_DIR`.
+- `src/audit.rs` — thread-safe JSONL audit writer; one daily file per category under `AUDIT_LOG_DIR` (default `logs`). Per-category retention is enforced in-process by `prune_loop` (at startup and every 24h): `auth` 3 months, `coin`/`wheel` 6 months, all others forever; both `.log` and `.log.gz` are pruned and read. The read-only viewer API (`GET /api/audit/list`) is admin-only, takes an inclusive `from`/`to` range (max 366 days; legacy `date` still accepted), and reads `AUDIT_LOG_DIR`.
 - `web/` — SPA: `router.ts` (11 page routes, a `/setting` → `/settings` backward-compatible redirect, and a catch-all 404 page; `/settings/audit` is an admin-only audit viewer reached from the settings page and not in the main nav), `components/` (per-feature folders), `composables/`, `assets/data/` (static JSON).
 
 ## Conventions
@@ -63,7 +63,7 @@ Source layout:
 - Vue components use `<script setup>` + TypeScript; composables live in `web/composables/` as `*.ts` with a colocated `*.test.ts`.
 - Frontend path aliases (defined in both `vite.config.ts` and `vitest.config.ts`): `@` → `./web`, `@assets` → `./web/assets`, `@styles` → `./styles`, `@components` → `./web/components`, `@composables` → `./web/composables`. Keep both configs in sync.
 - Rust modules are declared in `src/lib.rs`; binary entry is `src/main.rs`.
-- **Audit logging**: instrument at the domain call site (web handler, Discord command, coin/YouTube path), never in `src/database/*`, so each event is recorded once. Web writes use `webpage::with_transaction_value_audited`; its closure returns `(value, Vec<AuditRecord>)` and the records are emitted only after the commit succeeds. Discord/coin/YouTube code calls `audit::record(...)` immediately after `transaction.commit()` and before any long `.await`. Records append to daily `{category}-YYYY-MM-DD.log` files under `AUDIT_LOG_DIR` (default `logs`, relative to the working directory); retention is handled by the host backup script, which holds R2 credentials and is not kept in this repo. Audit failures are logged and swallowed — never let auditing fail a business operation.
+- **Audit logging**: instrument at the domain call site (web handler, Discord command, coin/YouTube path), never in `src/database/*`, so each event is recorded once. Web writes use `webpage::with_transaction_value_audited`; its closure returns `(value, Vec<AuditRecord>)` and the records are emitted only after the commit succeeds. Discord/coin/YouTube code calls `audit::record(...)` immediately after `transaction.commit()` and before any long `.await`. Records append to daily `{category}-YYYY-MM-DD.log` files under `AUDIT_LOG_DIR` (default `logs`, relative to the working directory); retention is enforced in-process per category (`auth` 3 months, `coin`/`wheel` 6 months, others forever). The host backup script must not delete audit files (it may still gzip them), because it would override this policy. Audit failures are logged and swallowed — never let auditing fail a business operation.
 
 ## Testing
 
@@ -83,7 +83,7 @@ Source layout:
 - **Penalty IDs are gap-free, and therefore shift on every delete**: `Penalty::delete` compacts the ids of all later rows, and migration 013 renumbered legacy gaps. Don't add an `AUTOINCREMENT` sequence to `penalty.id`; it would reintroduce gaps. Clients must not cache a penalty id across mutations — reload the list after a delete/update (the admin edit button is disabled while the list is stale). A single detail fetch before editing narrows the window further.
 - **`/api/penalty/list` is paginated** (`?limit=&offset=`, page size capped at 1000) and returns `X-Total-Count`; every row carries the full `detail`/`history`, so the list can drive the read-only detail modal without a second request. The frontend loads every page in the background at 500 rows per request.
 - **`data/`** holds runtime state and secrets (`sqlite.db`, `config.json`, `youtube.secret`). Never commit secrets.
-- **`logs/`** holds host-local audit JSONL, written by `src/audit.rs` under `AUDIT_LOG_DIR` (default `logs`). It is not part of `data/sqlite.db` backups; retention is handled by the host backup script, which holds R2 credentials and is not kept in this repo.
+- **`logs/`** holds host-local audit JSONL, written by `src/audit.rs` under `AUDIT_LOG_DIR` (default `logs`). It is not part of `data/sqlite.db` backups. Retention is enforced by the app per category (`auth` 3 months, `coin`/`wheel` 6 months, others forever); the host backup script must not delete audit files (gzip is fine).
 - **`.env`** (gitignored) supplies `DISCORD_TOKEN` and `YOUTUBE_TOKEN` (YouTube OAuth client-secret JSON for Device Flow).
 - **Images** are stored in SQLite as BLOBs keyed by UUIDv5 (content-hash-derived) filenames.
 - **CORS / API origin** is fixed in two places: the backend allowlist and `BASE_URL` in `web/composables/utils.ts` (switches between `127.0.0.1:8080` dev and `api.mercuryland.pp.ua` prod).
