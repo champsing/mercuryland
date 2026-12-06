@@ -47,4 +47,18 @@ describe("axios request interceptor", () => {
         const config = { url: "/api/penalty/insert", headers: {} };
         await expect(interceptor(config)).rejects.toThrow();
     });
+
+    it("rejects absolute external URLs so the token never leaves the API", async () => {
+        localStorage.setItem("token", "abc123");
+        const config = {
+            url: "https://api.ipify.org?format=json",
+            headers: {},
+        };
+        await expect(interceptor(config)).rejects.toThrow();
+    });
+
+    it("rejects non-API relative paths", async () => {
+        const config = { url: "/health", headers: {} };
+        await expect(interceptor(config)).rejects.toThrow();
+    });
 });

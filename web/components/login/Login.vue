@@ -65,6 +65,8 @@ watch(
 
 onMounted(async () => {
     try {
+        // 第三方服務（非本站 API）一律使用原生 fetch，
+        // 確保水星樂園的 Token 不會被送到外部來源。
         const response = await fetch("https://api.ipify.org?format=json");
         const data = await response.json();
         clientIP.value = data.ip ?? "unknown";

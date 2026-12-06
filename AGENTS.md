@@ -64,6 +64,7 @@ Source layout:
 - Frontend path aliases (defined in both `vite.config.ts` and `vitest.config.ts`): `@` → `./web`, `@assets` → `./web/assets`, `@styles` → `./styles`, `@components` → `./web/components`, `@composables` → `./web/composables`. Keep both configs in sync.
 - Rust modules are declared in `src/lib.rs`; binary entry is `src/main.rs`.
 - **Audit logging**: instrument at the domain call site (web handler, Discord command, coin/YouTube path), never in `src/database/*`, so each event is recorded once. Web writes use `webpage::with_transaction_value_audited`; its closure returns `(value, Vec<AuditRecord>)` and the records are emitted only after the commit succeeds. Discord/coin/YouTube code calls `audit::record(...)` immediately after `transaction.commit()` and before any long `.await`. Records append to daily `{category}-YYYY-MM-DD.log` files under `AUDIT_LOG_DIR` (default `logs`, relative to the working directory); retention is enforced in-process per category (`auth` 3 months, `coin`/`wheel` 6 months, others forever). The host backup script must not delete audit files (it may still gzip them), because it would override this policy. Audit failures are logged and swallowed — never let auditing fail a business operation.
+- **Frontend HTTP**: all requests to the Mercury Land API go through the shared axios instance in `web/composables/axios.ts` (it injects the Bearer token and rejects URLs outside `/api/`). Raw `fetch` is only for third-party/external services, so the JWT is never sent to another origin.
 
 ## Testing
 
