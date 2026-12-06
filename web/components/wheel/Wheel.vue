@@ -256,7 +256,7 @@ const isSubmitAvailable: ComputedRef<boolean> = computed(() => {
 
 <template>
     <main
-        class="bg-page-surface min-h-[calc(100vh-48px)] text-[#f7f7f8] pt-10 pb-5 px-4 max-md:pt-16 max-md:pb-4 max-md:px-3"
+        class="bg-page-surface min-h-[calc(100dvh-48px)] text-[#f7f7f8] pt-10 pb-5 px-4 max-md:pt-16 max-md:pb-4 max-md:px-3"
     >
         <div class="page-content">
             <!-- Page Header -->

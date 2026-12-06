@@ -52,7 +52,7 @@ onUnmounted(() => {
 <template>
     <div
         ref="slideEl"
-        class="relative min-h-svh overflow-hidden md:min-h-0 md:h-[calc(100vh-48px)]"
+        class="relative min-h-svh overflow-hidden md:min-h-0 md:h-[calc(100dvh-48px)]"
     >
         <!-- Desktop -->
         <div class="hidden md:block">
@@ -62,6 +62,10 @@ onUnmounted(() => {
             <img
                 src="/images/welcome/welcome.webp"
                 alt="Welcome"
+                width="1920"
+                height="1080"
+                fetchpriority="high"
+                decoding="async"
                 class="-z-10 w-full h-[120%] object-cover absolute top-0 left-0"
                 :style="{ transform: `translateY(${parallaxY}px)` }"
             />
@@ -106,6 +110,10 @@ onUnmounted(() => {
             <img
                 src="/images/welcome/welcome.webp"
                 alt="Welcome"
+                width="1920"
+                height="1080"
+                fetchpriority="high"
+                decoding="async"
                 class="absolute left-0 top-0 w-full aspect-square object-cover"
             />
             <div

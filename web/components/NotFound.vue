@@ -7,7 +7,7 @@ document.title = "找不到頁面 - 水星人的夢幻樂園";
 
 <template>
     <main
-        class="bg-page-surface flex min-h-[calc(100vh-48px)] flex-col text-[#f7f7f8] pt-10 pb-5 px-4 max-md:pt-16 max-md:pb-4 max-md:px-3"
+        class="bg-page-surface flex min-h-[calc(100dvh-48px)] flex-col text-[#f7f7f8] pt-10 pb-5 px-4 max-md:pt-16 max-md:pb-4 max-md:px-3"
     >
         <div
             class="page-content flex flex-1 flex-col items-center justify-center text-center"

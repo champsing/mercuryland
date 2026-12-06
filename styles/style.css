@@ -1,5 +1,7 @@
-html {
-    scroll-behavior: smooth;
+@media (prefers-reduced-motion: no-preference) {
+    html {
+        scroll-behavior: smooth;
+    }
 }
 
 @tailwind base;
@@ -91,5 +93,41 @@ html {
         max-width: calc(100vw - 1.5rem) !important;
         width: calc(100vw - 1.5rem) !important;
         margin-inline: 0.75rem !important;
+    }
+}
+
+/* Shared custom scrollbar. Standard properties come first so non-WebKit
+   engines get them; the WebKit pseudo-elements remain as a fallback for
+   browsers without scrollbar-color support. */
+.custom-scrollbar {
+    --scrollbar-thumb: rgb(100 116 139 / 0.2);
+    --scrollbar-track: transparent;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    scrollbar-width: thin;
+}
+
+.dark .custom-scrollbar,
+.va-theme--dark .custom-scrollbar {
+    --scrollbar-thumb: rgb(148 163 184 / 0.15);
+}
+
+@supports not (scrollbar-color: auto) {
+    .custom-scrollbar {
+        /* Reset thin so it does not disable ::-webkit-scrollbar styling. */
+        scrollbar-width: auto;
+    }
+
+    .custom-scrollbar::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+    }
+
+    .custom-scrollbar::-webkit-scrollbar-track {
+        background: var(--scrollbar-track);
+    }
+
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+        background: var(--scrollbar-thumb);
+        border-radius: 9999px;
     }
 }

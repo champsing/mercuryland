@@ -5,7 +5,7 @@ import NextPageButton from "./NextPageButton.vue";
 
 <template>
     <div
-        class="relative min-h-svh overflow-hidden bg-neutral-900 md:min-h-0 md:h-[calc(100vh-48px)]"
+        class="relative min-h-svh overflow-hidden bg-neutral-900 md:min-h-0 md:h-[calc(100dvh-48px)]"
     >
         <!-- Desktop -->
         <div class="hidden md:block">

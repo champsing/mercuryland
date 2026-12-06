@@ -4,7 +4,7 @@ import NextPageButton from "./NextPageButton.vue";
 
 <template>
     <div
-        class="relative min-h-svh overflow-hidden bg-neutral-900 md:min-h-0 md:h-[calc(100vh-48px)]"
+        class="relative min-h-svh overflow-hidden bg-neutral-900 md:min-h-0 md:h-[calc(100dvh-48px)]"
     >
         <!-- Desktop -->
         <div class="hidden md:block">
@@ -48,6 +48,10 @@ import NextPageButton from "./NextPageButton.vue";
                     />
                     <img
                         src="/images/welcome/statue_of_liberty.webp"
+                        width="530"
+                        height="1080"
+                        loading="lazy"
+                        decoding="async"
                         class="h-[70vh] object-contain grayscale-[30%]"
                         alt="Statue of Liberty"
                     />
@@ -116,6 +120,10 @@ import NextPageButton from "./NextPageButton.vue";
             </div>
             <img
                 src="/images/welcome/statue_of_liberty.webp"
+                width="530"
+                height="1080"
+                loading="lazy"
+                decoding="async"
                 class="anim-fade-up anim-delay-100 h-[30vh] object-contain opacity-80"
                 alt="Statue of Liberty"
             />
