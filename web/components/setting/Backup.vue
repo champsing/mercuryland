@@ -11,14 +11,11 @@ async function downloadDatabase() {
 
     try {
         isVodDownloading.value = true;
-        const response = await api.get(`/api/setting/backup`, {
+        const response = await api.get<Blob>(`/api/setting/backup`, {
             responseType: "blob",
         });
 
-        const blob = new Blob([response.data], {
-            type: "application/octet-stream",
-        });
-        const url = window.URL.createObjectURL(blob);
+        const url = window.URL.createObjectURL(response.data);
         const link = document.createElement("a");
         link.href = url;
         link.download = `backup-${new Date().toISOString().slice(0, 19).replace(/T/, "-")}.db`;
