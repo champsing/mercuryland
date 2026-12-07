@@ -480,6 +480,7 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 ### 前置需求
 
 - **Rust**：edition 2024，stable toolchain
+- **cargo-dotenv**：`cargo install cargo-dotenv`（`cargo dev` 用它載入 `.env`）
 - **Node.js** 20+ 與 npm
 - SQLite 由 `rusqlite` 的 bundled feature 提供，無需另外安裝
 
@@ -492,6 +493,8 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 | `DISCORD_TOKEN` | Discord Bot Token                                 |
 | `YOUTUBE_TOKEN` | YouTube OAuth 用戶端密鑰 JSON（Device Flow 使用） |
 | `AUDIT_LOG_DIR` | 稽核日誌目錄；預設為相對於工作目錄的 `logs`       |
+
+`cargo dev` 會透過 `cargo-dotenv` 自動載入根目錄的 `.env`；直接跑 `cargo run` 不會讀取 `.env`，需要先把變數匯出到環境。
 
 ### 設定檔
 
@@ -518,8 +521,9 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 終端機一（後端）：
 
 ```sh
-cargo run
-# 預設監聽 0.0.0.0:8080
+cargo dev
+# 載入 .env 並監聽 0.0.0.0:8080（等價於 cargo dotenv -e .env -- run）
+# 若已自行匯出環境變數，也可以直接用 cargo run
 ```
 
 終端機二（前端）：

@@ -1,0 +1,4 @@
+# Load .env from the project root and start the backend: `cargo dev`
+# Requires cargo-dotenv: `cargo install cargo-dotenv`
+[alias]
+dev = "dotenv -e .env -- run"
