@@ -85,7 +85,7 @@ describe("backToTop", () => {
         vi.spyOn(window, "scrollTo").mockImplementation(scrollTo as never);
 
         backToTop();
-        expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
+        expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
     });
 
     it("scrolls the snap container when it exists", () => {
@@ -95,7 +95,7 @@ describe("backToTop", () => {
         } as unknown as Element);
 
         backToTop();
-        expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
+        expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
     });
 });
 

@@ -44,11 +44,13 @@ export function backToTop() {
             hidden = false;
         }
         if (!hidden) {
-            snap.scrollTo({ top: 0, behavior: "smooth" });
+            // Smooth scrolling comes from CSS scroll-behavior, which honours
+            // prefers-reduced-motion; passing behavior here would override it.
+            snap.scrollTo({ top: 0 });
             return;
         }
     }
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0 });
 }
 
 export async function copyToClipboard(text: string) {

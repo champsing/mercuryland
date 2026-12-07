@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { onMounted, onUnmounted, ref, watch } from "vue";
+import { usePreferredReducedMotion } from "@vueuse/core";
 import { VaIcon } from "vuestic-ui";
 import NextPageButton from "./NextPageButton.vue";
 
@@ -12,6 +13,7 @@ const props = withDefaults(
 
 const slideEl = ref<HTMLElement | null>(null);
 const parallaxY = ref(0);
+const reducedMotion = usePreferredReducedMotion();
 let raf = 0;
 let scrollAncestor: HTMLElement | Window = window;
 
@@ -30,9 +32,20 @@ function onScroll() {
     raf = requestAnimationFrame(() => {
         if (!slideEl.value) return;
         // Use the slide's viewport position (works with any scroll container)
-        parallaxY.value = -slideEl.value.getBoundingClientRect().top * 0.4;
+        parallaxY.value =
+            reducedMotion.value === "reduce"
+                ? 0
+                : -slideEl.value.getBoundingClientRect().top * 0.4;
     });
 }
+
+watch(reducedMotion, () => {
+    if (reducedMotion.value === "reduce") {
+        parallaxY.value = 0;
+    } else {
+        onScroll();
+    }
+});
 
 onMounted(() => {
     if (slideEl.value) {
@@ -52,7 +65,7 @@ onUnmounted(() => {
 <template>
     <div
         ref="slideEl"
-        class="relative min-h-svh overflow-hidden md:min-h-0 md:h-[calc(100vh-48px)]"
+        class="relative min-h-svh overflow-hidden md:min-h-0 md:h-[calc(100dvh-48px)]"
     >
         <!-- Desktop -->
         <div class="hidden md:block">
@@ -62,6 +75,10 @@ onUnmounted(() => {
             <img
                 src="/images/welcome/welcome.webp"
                 alt="Welcome"
+                width="1920"
+                height="1080"
+                fetchpriority="high"
+                decoding="async"
                 class="-z-10 w-full h-[120%] object-cover absolute top-0 left-0"
                 :style="{ transform: `translateY(${parallaxY}px)` }"
             />
@@ -106,6 +123,10 @@ onUnmounted(() => {
             <img
                 src="/images/welcome/welcome.webp"
                 alt="Welcome"
+                width="1920"
+                height="1080"
+                fetchpriority="high"
+                decoding="async"
                 class="absolute left-0 top-0 w-full aspect-square object-cover"
             />
             <div

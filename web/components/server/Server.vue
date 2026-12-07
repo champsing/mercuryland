@@ -20,7 +20,7 @@ const tabs = [
 
 <template>
     <main
-        class="min-h-[calc(100vh-48px)] bg-page-surface px-4 pb-5 pt-10 text-[#f7f7f8] max-md:px-3 max-md:pb-4 max-md:pt-16"
+        class="min-h-[calc(100dvh-48px)] bg-page-surface px-4 pb-5 pt-10 text-[#f7f7f8] max-md:px-3 max-md:pb-4 max-md:pt-16"
     >
         <div class="page-content">
             <div class="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3">

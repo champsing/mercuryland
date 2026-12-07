@@ -7,7 +7,7 @@ import ContactCard from "./ContactCard.vue";
 
 <template>
     <main
-        class="bg-page-surface min-h-[calc(100vh-48px)] text-[#f7f7f8] pt-10 pb-5 px-4 max-md:pt-16 max-md:pb-4 max-md:px-3"
+        class="bg-page-surface min-h-[calc(100dvh-48px)] text-[#f7f7f8] pt-10 pb-5 px-4 max-md:pt-16 max-md:pb-4 max-md:px-3"
     >
         <div class="page-content">
             <h1 class="mb-6 text-2xl font-bold text-neutral-100">聯絡我們</h1>

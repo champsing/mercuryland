@@ -248,6 +248,7 @@
 
 .welcome-snap-container {
     height: calc(100vh - 48px);
+    height: calc(100dvh - 48px);
     overflow-y: auto;
     overflow-x: hidden;
     scroll-snap-type: y mandatory;
@@ -256,8 +257,44 @@
     overscroll-behavior-y: contain;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+    .welcome-snap-container {
+        scroll-behavior: smooth;
+    }
+}
+
 .welcome-snap-section {
     scroll-snap-align: start;
     scroll-snap-stop: always;
     min-height: calc(100vh - 48px);
+    min-height: calc(100dvh - 48px);
+}
+
+/* Respect reduced motion: reveal entrance content in its final state and
+   stop continuous animations. The transition/delay declarations above are
+   intentionally overridden here rather than applying a global
+   animation-duration hack. */
+@media (prefers-reduced-motion: reduce) {
+    .anim-fade-up,
+    .anim-fade-down,
+    .anim-slide-left,
+    .anim-slide-right,
+    .anim-scale-in,
+    .anim-frame-in {
+        opacity: 1;
+        transform: none;
+        transition: none;
+    }
+
+    .anim-reveal-x {
+        transform: none;
+        transition: none;
+    }
+
+    .anim-float,
+    .anim-scroll-hint,
+    .anim-pulse,
+    .anim-spin-slow {
+        animation: none;
+    }
 }
