@@ -16,7 +16,8 @@ This file guides Claude Code or other AI coding agents when working in this repo
 ### Backend (Rust)
 
 ```sh
-cargo run                # dev server on 0.0.0.0:8080
+cargo dev                # dev server with .env loaded (requires cargo-dotenv)
+cargo run                # dev server on 0.0.0.0:8080 (env vars must already be set)
 cargo build --release    # -> target/release/mercury_land
 cargo fmt                # format
 cargo test               # unit tests (#[cfg(test)] inline modules)
@@ -85,7 +86,7 @@ Source layout:
 - **`/api/penalty/list` is paginated** (`?limit=&offset=`, page size capped at 1000) and returns `X-Total-Count`; every row carries the full `detail`/`history`, so the list can drive the read-only detail modal without a second request. The frontend loads every page in the background at 500 rows per request.
 - **`data/`** holds runtime state and secrets (`sqlite.db`, `config.json`, `youtube.secret`). Never commit secrets.
 - **`logs/`** holds host-local audit JSONL, written by `src/audit.rs` under `AUDIT_LOG_DIR` (default `logs`). It is not part of `data/sqlite.db` backups. Retention is enforced by the app per category (`auth` 3 months, `coin`/`wheel` 6 months, others forever); the host backup script must not delete audit files (gzip is fine).
-- **`.env`** (gitignored) supplies `DISCORD_TOKEN` and `YOUTUBE_TOKEN` (YouTube OAuth client-secret JSON for Device Flow).
+- **`.env`** (gitignored) supplies `DISCORD_TOKEN` and `YOUTUBE_TOKEN` (YouTube OAuth client-secret JSON for Device Flow). It is loaded by `cargo dev` (the `dotenv -e .env -- run` alias in `.cargo/config.toml`, backed by `cargo-dotenv`); plain `cargo run` does not read it.
 - **Images** are stored in SQLite as BLOBs keyed by UUIDv5 (content-hash-derived) filenames.
 - **CORS / API origin** is fixed in two places: the backend allowlist and `BASE_URL` in `web/composables/utils.ts` (switches between `127.0.0.1:8080` dev and `api.mercuryland.pp.ua` prod).
 
