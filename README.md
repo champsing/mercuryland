@@ -2,7 +2,7 @@
 
 > 水星人的夢幻樂園 — 惡靈 Oreki（Mercury Man）粉絲社群官方網站
 
-[![Version](https://img.shields.io/badge/version-2.25.0-blue)](https://github.com/champsing/mercuryland)
+[![Version](https://img.shields.io/badge/version-2.27.0-blue)](https://github.com/champsing/mercuryland)
 [![License](https://img.shields.io/badge/license-Apache%202.0-green)](./LICENSE)
 [![Website](https://img.shields.io/badge/website-mercuryland.pp.ua-brightgreen)](https://mercuryland.pp.ua)
 [![Check](https://github.com/champsing/mercuryland/actions/workflows/check.yml/badge.svg)](https://github.com/champsing/mercuryland/actions/workflows/check.yml)
@@ -16,7 +16,7 @@
 
 後端是一個 **Rust** 二進位檔（edition 2024），在 tokio 執行環境中並行運行三個任務：
 
-1. **Web API**：actix-web，監聽 `0.0.0.0:8080`，提供 25 條已註冊的 `/api` 路由。
+1. **Web API**：actix-web，監聽 `0.0.0.0:8080`，提供 26 條已註冊的 `/api` 路由。
 2. **Discord 機器人**：poise / serenity，提供 10 個頂層斜線指令（含子指令共 20 個）。
 3. **YouTube 監聽器**：每 60 秒檢查直播狀態，透過 YouTube Data API v3 讀取聊天室並即時計幣。
 
@@ -31,7 +31,7 @@
 - **幸運轉盤** — 以 `名稱x權重` 設定權重，抽出下一場懲罰；管理員可廣播結果至 Discord。
 - **水星幣** — 由 YouTube 聊天室即時計幣，支援排行榜、加倍卡與加班台時數購買。
 - **水星排行** — 水星幣前 50 名，前三名以頒獎台呈現。
-- **管理設定** — 資料庫備份、Discord 頻道設定與匿名頻道紀錄。
+- **管理設定** — 資料庫備份、Discord 頻道設定與匿名記錄頻道（私密記錄與 💀 揭露）。
 
 ---
 
@@ -74,13 +74,13 @@
 |  webpage::run |  |  discord::run  |  |    youtube::run     |
 |  actix-web 4  |  | poise/serenity |  | YouTube Data API v3 |
 |  HTTP :8080   |  |  10 個頂層指令  |  | 直播聊天室監聽 (60s)  |
-|  25 條 API    |  |  20 個含子指令  |  | 水星幣即時計幣       |
+|  26 條 API    |  |  20 個含子指令  |  | 水星幣即時計幣       |
 +---------------+  +----------------+  +---------------------+
 ```
 
 - 三個任務由 `src/main.rs` 以 `tokio::spawn` 啟動；任一任務失敗時會記錄錯誤，並在 60 秒後重啟。
 - 收到 Ctrl+C 時，Web 伺服器會停止接受新請求並優雅關機。
-- `webpage::run` 另外啟動匿名頻道快取更新器，每 30 分鐘向 Discord 更新一次作者暱稱與頭像。
+- 匿名發言使用每次程序啟動隨機產生的記憶體金鑰；關機（SIGINT／SIGTERM）時，該次工作階段的作者對照表會以 JSON 附件貼到私有記錄頻道，當機（SIGKILL／OOM）則無法再揭露。
 - 三個任務共用同一個 SQLite 連線池與 `data/` 執行期資料。
 
 ---
@@ -124,7 +124,7 @@
 | 引擎     | SQLite，單一檔案 `data/sqlite.db`                             |
 | 連線設定 | `journal_mode=WAL`、`synchronous=NORMAL`、`busy_timeout=5000` |
 | 連線池   | r2d2，最大 10 條連線；另有未關閉連線的除錯追蹤                |
-| 版本管理 | `PRAGMA user_version`，目前 **v13**；依序套用 13 個遷移       |
+| 版本管理 | `PRAGMA user_version`，目前 **v14**；依序套用 14 個遷移       |
 | 約束     | 已開啟 `PRAGMA foreign_keys=ON`；目前尚無 FOREIGN KEY 宣告    |
 
 ---
@@ -202,16 +202,23 @@
 
 ### 管理設定（`/settings`）
 
-僅在管理員登入後可操作。頁面改以玻璃質感的 `SettingCard` 卡片呈現，包含四張卡片：
+僅在管理員登入後可操作。頁面改以玻璃質感的 `SettingCard` 卡片呈現，包含三張卡片：
 
-| 卡片       | 功能                                                   |
-| ---------- | ------------------------------------------------------ |
-| 稽核紀錄   | 前往 `/settings/audit`，檢視管理員操作與系統寫入紀錄   |
-| 資料庫備份 | 透過 SQLite Backup API 產生備份並下載                  |
-| 頻道設定   | 讀寫 `config` 表中的五個 Discord／YouTube 設定值       |
-| 匿名頻道   | **已停用**（設定頁保留灰色停用卡片；後端模組不再編譯） |
+| 卡片       | 功能                                                 |
+| ---------- | ---------------------------------------------------- |
+| 稽核紀錄   | 前往 `/settings/audit`，檢視管理員操作與系統寫入紀錄 |
+| 資料庫備份 | 透過 SQLite Backup API 產生備份並下載                |
+| 頻道設定   | 讀寫 `config` 表中的六個 Discord／YouTube 設定值     |
 
 管理設定頁使用新的玻璃卡片版面（`SettingCard`），在手機上會自動堆疊為單欄。桌面版維持三欄，稽核紀錄卡片位於頻道設定卡片的正下方。「稽核紀錄」卡片會開啟 `/settings/audit`（不在主導覽列中）；該頁提供日期區間、分類、Actor 與 Action 篩選，可展開單筆紀錄檢視變更前後的 JSON 內容，並以每次 100 筆分頁載入、「載入更多」續讀。Actor 欄位會依平台顯示頭像與名稱（Discord 帳號名稱或 YouTube 頻道名稱），並以 Discord／YouTube／管理員圖示標示來源。此頁僅限管理員使用。頁首會顯示前端建置版本（`<package 版本>-<UTC+8 的 YYYYMMDD>+<build UNIX 時間戳>`，由 Vite 寫入 `<head>` 的 `app-version` meta）；頁尾「保留一切權利」旁的 ⓘ 也會開啟「關於」視窗顯示同一個版本。
+
+### 匿名發言（Anonymous）
+
+- Discord 管理員在頻道執行 `/anonymous create`，會放置常駐的「匿名發言」按鈕。
+- 點擊按鈕開啟 Modal：內容 1–2000 字，可選填 `http://`／`https://` 圖片 URL；送出後以 `匿名水星 #{id}` Embed 發佈在按鈕所在頻道。
+- 私有「匿名記錄頻道」會收到一則 `匿名水星 #{id} — 紀錄` Embed（編號、作者雜湊、內容、時間與公開訊息連結）。
+- 只有 `data/config.json` 的 `discord.anonymous_revealer` 本人可對公開匿名訊息按下 💀 揭露；揭露後記錄頻道會以紅色 Embed 回覆原紀錄（顯示名稱、@handle、UID、頭像、原始內容與跳轉連結），公開訊息本身不變。
+- 作者身分只在記憶體中可還原：資料庫僅存 HMAC 雜湊，正常關機時的對照表會以 JSON 附件存入記錄頻道；SIGKILL／OOM 造成的遺失無法補救（詳見[資料庫結構](#資料庫結構)）。
 
 ### 其他頁面
 
@@ -296,7 +303,7 @@
 | ---- | --------------------- | ------------------------- | ------ |
 | GET  | `/api/leaderboard`    | 水星幣排行榜              | 公開   |
 | GET  | `/api/setting/backup` | 下載 SQLite 備份          | 管理員 |
-| GET  | `/api/setting/config` | 讀取設定（需 `?id=0..4`） | 管理員 |
+| GET  | `/api/setting/config` | 讀取設定（需 `?id=0..5`） | 管理員 |
 | POST | `/api/setting/config` | 更新設定                  | 管理員 |
 
 ### 圖片
@@ -338,7 +345,7 @@
 | `/vote deadline`     | 設定投票截止時間                                                |
 | `/vote conclude`     | 結算投票結果                                                    |
 | `/vote clear`        | 清除投票資料                                                    |
-| `/anonymous create`  | **已停用**（匿名頻道功能不再載入 Discord bot）                  |
+| `/anonymous create`  | （管理）在目前頻道放置常駐的「匿名發言」按鈕                    |
 
 > `/link` 有 2 小時的使用冷卻。YouTube 聊天室也支援文字指令 `/purchase booster <等級> <內容>`，由監聽器直接處理。
 
@@ -346,7 +353,7 @@
 
 ## 資料庫結構
 
-Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v13）管理；啟動時比對 `PRAGMA user_version`，自動執行尚未套用的版本。連線已開啟 `PRAGMA foreign_keys=ON`，但目前沒有實際的 FOREIGN KEY 宣告。
+Schema 由 `src/database/migration/` 中的 **14 個已套用遷移**（v1 → v14）管理；啟動時比對 `PRAGMA user_version`，自動執行尚未套用的版本。連線已開啟 `PRAGMA foreign_keys=ON`，但目前沒有實際的 FOREIGN KEY 宣告。
 
 ### user（使用者與水星幣）
 
@@ -397,25 +404,64 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 | `id`   | INTEGER | PRIMARY KEY | 設定鍵（數值） |
 | `text` | TEXT    | NOT NULL    | 設定值         |
 
-| 鍵值 | 名稱               | 用途                       |
-| ---- | ------------------ | -------------------------- |
-| 0    | `ChannelPenalty`   | 懲罰公告 Discord 頻道 ID   |
-| 1    | `ChannelCoin`      | 水星幣公告 Discord 頻道 ID |
-| 2    | `ChannelVote`      | 投票 Discord 頻道 ID       |
-| 3    | `MessageVote`      | 投票訊息 ID                |
-| 4    | `YoutubeChannelId` | 監聽的 YouTube 頻道 ID     |
+| 鍵值 | 名稱                       | 用途                                  |
+| ---- | -------------------------- | ------------------------------------- |
+| 0    | `ChannelPenalty`           | 懲罰公告 Discord 頻道 ID              |
+| 1    | `ChannelCoin`              | 水星幣公告 Discord 頻道 ID            |
+| 2    | `ChannelVote`              | 投票 Discord 頻道 ID                  |
+| 3    | `MessageVote`              | 投票訊息 ID                           |
+| 4    | `YoutubeChannelId`         | 監聽的 YouTube 頻道 ID                |
+| 5    | `ChannelAnonymousRecord`   | 記錄頻道 ID（key：`channel_anonymous_record`） |
 
-### anonymous（匿名頻道，已停用）
+### anonymous_session／anonymous_message（匿名發言）
 
-> **2026-11 起停用**：後端模組、Discord 指令與事件處理不再編譯，`GET /api/anonymous/list` 也不再註冊；設定頁保留灰色「已停用」卡片。資料表與以下欄位保留供歷史查詢。
+匿名發言以「記憶體金鑰託管」運作：
 
-| 欄位         | 型別     | 限制        | 說明                     |
-| ------------ | -------- | ----------- | ------------------------ |
-| `id`         | INTEGER  | PRIMARY KEY | 主鍵                     |
-| `author`     | BIGINT   | NOT NULL    | 投稿者 Discord 使用者 ID |
-| `updated_at` | DATETIME | NOT NULL    | 投稿時間                 |
+- 每次程序啟動隨機產生 32-byte 金鑰，只存在記憶體；不寫入資料庫、不寫 log，關機時 zeroize。
+- 資料庫只存 `author_hash = HMAC-SHA256(session_key, "anonymous-author-v1" || uid)` 的 hex，
+  以及訊息內容、圖片 URL、時間與 Discord message/channel ID；**不存**作者 UID、暱稱或金鑰。
+- 同一工作階段內同一作者會得到相同雜湊；跨工作階段金鑰不同，雜湊也不同。
+- 只有惡靈本人（`data/config.json` 的 `discord.anonymous_revealer`）在公開匿名訊息按下
+  💀，才會在記錄頻道揭露作者（頭像、暱稱／handle、UID）。
+- 關機（SIGINT／SIGTERM）時，本次工作階段的 `hash -> {uid, handle, display_name}` 會以
+  JSON 附件貼到私有記錄頻道，並記在 `anonymous_session`。重啟後按舊訊息的 💀 時，bot
+  會下載該附件解析；若程序被 SIGKILL／OOM，該工作階段會被標記為 `lost`，舊訊息之後
+  無法再揭露。
+- 記錄頻道應只開放給 bot 與惡靈；不要加入 `@everyone` 或開發者本人，否則對照表就等於
+  對開發者公開。持有 bot token 或伺服器管理權的人仍可讀取，這是本機託管的技術上限。
 
-> 原始匿名內容在 v12 已從資料庫移除；實際內容保存在 Discord 的匿名 Embed，資料庫只保留作者與時間中繼資料。
+#### anonymous_session
+
+| 欄位                | 型別    | 限制                | 說明                         |
+| ------------------- | ------- | ------------------- | ---------------------------- |
+| `id`                | TEXT    | PRIMARY KEY         | 每次程序啟動的 UUID          |
+| `started_at`        | TEXT    | NOT NULL            | 工作階段開始時間（RFC3339）  |
+| `ended_at`          | TEXT    | nullable            | 正常關機時間                 |
+| `status`            | TEXT    | NOT NULL            | `active`／`dumped`／`lost`   |
+| `record_channel_id` | INTEGER | nullable            | 對照表所在的記錄頻道         |
+| `dump_message_id`   | INTEGER | nullable            | 對照表附件的 Discord 訊息 ID |
+| `author_count`      | INTEGER | NOT NULL, DEFAULT 0 | 本次工作階段的唯一作者數     |
+
+#### anonymous_message
+
+| 欄位                | 型別    | 限制                      | 說明                          |
+| ------------------- | ------- | ------------------------- | ----------------------------- |
+| `id`                | INTEGER | PRIMARY KEY AUTOINCREMENT | 匿名編號（會延續舊表最大 id） |
+| `session_id`        | TEXT    | NOT NULL                  | 所屬工作階段                  |
+| `author_hash`       | TEXT    | NOT NULL                  | 作者 UID 的 HMAC hex          |
+| `content`           | TEXT    | NOT NULL                  | 訊息內容                      |
+| `image_url`         | TEXT    | nullable                  | 選填圖片 URL                  |
+| `guild_id`          | INTEGER | NOT NULL                  | Discord 伺服器 ID             |
+| `public_channel_id` | INTEGER | NOT NULL                  | 公開匿名訊息所在頻道          |
+| `public_message_id` | INTEGER | UNIQUE, nullable          | 公開匿名訊息 ID               |
+| `record_channel_id` | INTEGER | nullable                  | 紀錄頻道 ID                   |
+| `record_message_id` | INTEGER | nullable                  | 該則紀錄訊息 ID               |
+| `created_at`        | TEXT    | NOT NULL                  | 發送時間（RFC3339）           |
+| `revealed_at`       | TEXT    | nullable                  | 揭露時間；NULL 表示尚未揭露   |
+| `revealed_by`       | INTEGER | nullable                  | 揭露者 Discord UID（惡靈）    |
+
+> 舊的 `anonymous(id, author, updated_at)` 表在 v14 被刪除，歷史作者 UID 一併清除。
+> 匿名編號會從舊表最大 id 接續，避免與舊訊息編號重複。
 
 ---
 
@@ -559,7 +605,7 @@ npm run format         # Prettier（tabWidth 4）
 
 - 使用各模組內的 `#[cfg(test)]` 單元測試。
 - 執行 `cargo test`。
-- 測試涵蓋資料庫遷移（從空白資料庫遷移到 v13、跳過已是最新版本、拒絕未來版本）、水星幣規則、JWT 驗證、設定存取、YouTube 直播 ID 解析等。
+- 測試涵蓋資料庫遷移（從空白資料庫遷移到 v14、跳過已是最新版本、拒絕未來版本）、水星幣規則、JWT 驗證、設定存取、YouTube 直播 ID 解析等。
 
 ### 前端
 
@@ -690,17 +736,18 @@ compose 片段：
 
 ### 分類與動作
 
-| 分類      | 動作                                                                                                    | 保留期限 |
-| --------- | ------------------------------------------------------------------------------------------------------- | -------- |
-| `auth`    | `auth.code_issued`、`auth.login`、`auth.login_failed`、`auth.logout`                                    | 3 個月   |
-| `penalty` | `penalty.insert`、`penalty.update`、`penalty.update_detail`、`penalty.update_history`、`penalty.delete` | 永久     |
-| `video`   | `video.insert`、`video.update`、`video.delete`、`video.upload_summary`                                  | 永久     |
-| `image`   | `image.upload`                                                                                          | 永久     |
-| `setting` | `setting.config_set`                                                                                    | 永久     |
-| `wheel`   | `wheel.submit`                                                                                          | 6 個月   |
-| `coin`    | `coin.earn`、`coin.adjust`、`coin.purchase_booster`、`coin.purchase_overtime`                           | 6 個月   |
-| `user`    | `user.link`、`user.unlink`                                                                              | 永久     |
-| `vote`    | `vote.message_id_set`                                                                                   | 永久     |
+| 分類        | 動作                                                                                                       | 保留期限 |
+| ----------- | ---------------------------------------------------------------------------------------------------------- | -------- |
+| `auth`      | `auth.code_issued`、`auth.login`、`auth.login_failed`、`auth.logout`                                       | 3 個月   |
+| `anonymous` | `anonymous.message.create`、`anonymous.message.reveal`、`anonymous.session.dump`、`anonymous.session.lost` | 6 個月   |
+| `penalty`   | `penalty.insert`、`penalty.update`、`penalty.update_detail`、`penalty.update_history`、`penalty.delete`    | 永久     |
+| `video`     | `video.insert`、`video.update`、`video.delete`、`video.upload_summary`                                     | 永久     |
+| `image`     | `image.upload`                                                                                             | 永久     |
+| `setting`   | `setting.config_set`                                                                                       | 永久     |
+| `wheel`     | `wheel.submit`                                                                                             | 6 個月   |
+| `coin`      | `coin.earn`、`coin.adjust`、`coin.purchase_booster`、`coin.purchase_overtime`                              | 6 個月   |
+| `user`      | `user.link`、`user.unlink`                                                                                 | 永久     |
+| `vote`      | `vote.message_id_set`                                                                                      | 永久     |
 
 ### 操作者類型
 
@@ -711,6 +758,8 @@ compose 片段：
 | `youtube`    | YouTube 直播聊天室                               |
 | `system`     | 系統自動行為                                     |
 | `anonymous`  | 未帶有效 token 的 web 請求（僅記錄可取得的部分） |
+
+> `actor.kind` 的 `anonymous` 與匿名發言功能無關：前者只是未帶 token 的 web 請求，後者的事件以分類 `anonymous` 記錄，且稽核內容不含作者 UID、暱稱或顯示名稱。
 
 ### 隱私與消毒
 
@@ -723,7 +772,7 @@ compose 片段：
 
 - 稽核寫入失敗只會在一般日誌記錄錯誤，業務操作照常完成。
 - 若日誌目錄無法建立／寫入，啟動時會記錄錯誤並停用稽核，服務仍可運作。
-- 稽核日誌的保留由應用程式依分類管理：啟動時與每隔 24 小時會刪除超過保存期限的 `{category}-YYYY-MM-DD.log`／`.log.gz`。`auth` 保留 3 個月，`coin` 與 `wheel` 保留 6 個月，其餘分類永久保存（見上方分類表）。
+- 稽核日誌的保留由應用程式依分類管理：啟動時與每隔 24 小時會刪除超過保存期限的 `{category}-YYYY-MM-DD.log`／`.log.gz`。`auth` 保留 3 個月，`anonymous`、`coin` 與 `wheel` 保留 6 個月，其餘分類永久保存（見上方分類表）。
 - 主機端備份腳本若仍會刪除稽核日誌，請移除該段刪除邏輯；gzip 壓縮可以保留，應用程式會直接讀取 `.log.gz`。否則永久保存的分類仍會被主機腳本刪掉。該腳本含有 R2 憑證，刻意不納入此儲存庫，也不會被同步到 R2。
 
 ### 登入與登出
@@ -776,8 +825,9 @@ mercuryland/
 │   ├── config.rs                     # .env、data/config.json、驗證碼狀態
 │   ├── error.rs                      # ServerError
 │   ├── audit.rs                      # JSONL 稽核日誌寫入器（每日依分類分檔）
+│   ├── anonymous.rs                  # 匿名發言記憶體金鑰託管與關機對照表 dump
 │   ├── webpage/                      # actix-web API
-│   │   ├── mod.rs                    # 25 條路由註冊、CORS、匿名快取啟動
+│   │   ├── mod.rs                    # 26 條路由註冊、CORS
 │   │   ├── auth/                     # login、tick、JWT 驗證
 │   │   ├── wheel/                    # submit（update.rs 未編譯）
 │   │   ├── video/                    # VOD CRUD、metadata、批次上傳
@@ -785,14 +835,14 @@ mercuryland/
 │   │   ├── leaderboard/              # 排行榜
 │   │   ├── setting/                  # 設定讀寫、資料庫備份
 │   │   ├── image/                    # 圖片上傳與讀取
-│   │   ├── anonymous/                # （已停用，保留未編譯）匿名頻道 handler
 │   │   └── ping.rs                   # 健康檢查
 │   ├── discord/                      # poise/serenity 指令與事件處理
-│   │   └── anonymous.rs              # （已停用，保留未編譯）匿名按鈕／Modal
+│   │   └── anonymous.rs              # 匿名發言按鈕、Modal 與 💀 揭露
 │   ├── youtube/                      # 直播偵測與聊天室監聽
 │   ├── coin/                         # 水星幣規則與聊天室指令
 │   └── database/                     # SQLite 存取層
-│       └── migration/                # v1 → v13 的 13 個已套用遷移
+│       ├── anonymous.rs              # 匿名工作階段與訊息資料表
+│       └── migration/                # v1 → v14 的 14 個已套用遷移（014 刪除舊 anonymous 表）
 ├── styles/                           # style.css、va-modal-glass.css、welcome-animations.css
 ├── public/                           # 圖示、歡迎頁圖片、音效、Google 驗證與 .well-known
 ├── data/                             # 執行期資料（sqlite.db、config.json、youtube.secret）
@@ -814,7 +864,7 @@ mercuryland/
 
 | 服務                    | 用途                                                         |
 | ----------------------- | ------------------------------------------------------------ |
-| **Discord**             | 機器人、斜線指令、驗證碼登入、公告、匿名頻道與退款流程       |
+| **Discord**             | 機器人、斜線指令、驗證碼登入、公告、匿名發言與退款流程       |
 | **YouTube Data API v3** | 直播偵測、聊天室訊息讀取（60 秒輪詢）、OAuth 2.0 Device Flow |
 | **YouTube 直播頁面**    | 由 `/channel/{id}/live` 的 HTML 解析直播 video ID            |
 | **Cloudflare Pages**    | 前端靜態託管與自動部署                                       |
@@ -828,7 +878,7 @@ mercuryland/
 
 以下是目前程式碼中已知、但尚未影響主要流程的落差：
 
-- 匿名頻道功能自 2026-11 起停用：`src/webpage/anonymous/`、`src/discord/anonymous.rs`、`src/database/anonymous.rs` 不再納入編譯（檔案保留），設定頁的「匿名頻道」卡片改為灰色停用狀態。
+- 匿名發言採記憶體金鑰託管：`author_hash` 是 `HMAC-SHA256(session_key, domain || uid)`，資料庫不存作者 UID、暱稱或金鑰；正常關機（SIGINT／SIGTERM）會把本次工作階段的作者對照表以 JSON 附件貼到私有記錄頻道，SIGKILL／OOM／停電則遺失該工作階段，舊訊息無法再揭露。記錄頻道讀者、持有 bot token 或伺服器管理權者仍可取得對照表；同一工作階段的重複作者會共用雜湊而可被關聯。舊的 `GET /api/anonymous/list` 與設定頁匿名列表已移除，目前沒有任何 web API 會回傳匿名作者。
 - v1 曾建立 `wheel` 資料表；目前的轉盤流程只使用 `/api/wheel/submit`。`src/webpage/wheel/update.rs` 未被 `wheel/mod.rs` 宣告編譯，`011_drop_wheel_table.sql` 也未列入遷移鏈。
 - `check.yml` 尚未執行 Vitest；前端測試需在本機以 `npm test` 執行。
 
