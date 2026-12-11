@@ -1,12 +1,21 @@
 [package]
 name = "mercury_land"
-version = "2.26.0"
+version = "2.26.1"
 authors = ["logicfan", "champsing"]
 edition = "2024"
 
 [dependencies]
 # web server
-actix-web = "4.9"
+actix-web = { version = "4.22", default-features = false, features = [
+    "macros",
+    "compress-brotli",
+    "compress-gzip",
+    "compress-zstd",
+    "http2",
+    "unicode",
+    "compat",
+    "ws",
+] }
 actix-files = "0.6"
 actix-cors = "0.7"
 actix-multipart = "0.6"
@@ -52,6 +61,7 @@ derive_more = { version = "1.0", features = ["display", "from"] }
 uuid = { version = "1.10", features = ["v4", "v5", "v7", "serde"] }
 tempfile = "3.0"
 chrono = { version = "0.4", features = ["serde"] }
+time = { version = "0.3", features = ["formatting", "parsing"] }
 itertools = "0.13"
 phf = { version = "0.13", features = ["macros"] }
 futures-util = "0.3"
