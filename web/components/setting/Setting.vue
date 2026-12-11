@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useAuthState } from "@composables/authState";
 import { readAppVersion } from "@composables/appVersion";
-import Anonymous from "./Anonymous.vue";
 import AuditCard from "./AuditCard.vue";
 import Backup from "./Backup.vue";
 import Channels from "./Channels.vue";
@@ -52,7 +51,6 @@ document.title = "系統設定 - 水星人的夢幻樂園";
             >
                 <Channels />
                 <Backup />
-                <Anonymous />
                 <AuditCard />
             </div>
         </section>

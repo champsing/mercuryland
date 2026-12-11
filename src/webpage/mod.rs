@@ -1,6 +1,3 @@
-// [DEPRECATED 2026-11] 匿名頻道功能已停用，檔案保留供日後參考，
-// 不再納入編譯。詳見 src/webpage/anonymous/。
-// pub mod anonymous;
 pub mod audit;
 pub mod auth;
 pub mod image;
