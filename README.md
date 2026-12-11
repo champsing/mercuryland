@@ -404,14 +404,14 @@ Schema 由 `src/database/migration/` 中的 **14 個已套用遷移**（v1 → v
 | `id`   | INTEGER | PRIMARY KEY | 設定鍵（數值） |
 | `text` | TEXT    | NOT NULL    | 設定值         |
 
-| 鍵值 | 名稱                       | 用途                                  |
-| ---- | -------------------------- | ------------------------------------- |
-| 0    | `ChannelPenalty`           | 懲罰公告 Discord 頻道 ID              |
-| 1    | `ChannelCoin`              | 水星幣公告 Discord 頻道 ID            |
-| 2    | `ChannelVote`              | 投票 Discord 頻道 ID                  |
-| 3    | `MessageVote`              | 投票訊息 ID                           |
-| 4    | `YoutubeChannelId`         | 監聽的 YouTube 頻道 ID                |
-| 5    | `ChannelAnonymousRecord`   | 記錄頻道 ID（key：`channel_anonymous_record`） |
+| 鍵值 | 名稱                     | 用途                                           |
+| ---- | ------------------------ | ---------------------------------------------- |
+| 0    | `ChannelPenalty`         | 懲罰公告 Discord 頻道 ID                       |
+| 1    | `ChannelCoin`            | 水星幣公告 Discord 頻道 ID                     |
+| 2    | `ChannelVote`            | 投票 Discord 頻道 ID                           |
+| 3    | `MessageVote`            | 投票訊息 ID                                    |
+| 4    | `YoutubeChannelId`       | 監聽的 YouTube 頻道 ID                         |
+| 5    | `ChannelAnonymousRecord` | 記錄頻道 ID（key：`channel_anonymous_record`） |
 
 ### anonymous_session／anonymous_message（匿名發言）
 
