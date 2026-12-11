@@ -26,6 +26,7 @@ pub async fn handler(
             2 => Config::ChannelVote,
             3 => Config::MessageVote,
             4 => Config::YoutubeChannelId,
+            5 => Config::ChannelAnonymousRecord,
             _ => return Ok(None),
         };
 

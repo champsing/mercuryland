@@ -1,6 +1,4 @@
-// [DEPRECATED 2026-11] 匿名頻道功能已停用，檔案保留供日後參考，
-// 不再納入編譯。詳見 src/database/anonymous.rs。
-// pub(crate) mod anonymous;
+pub(crate) mod anonymous;
 pub(crate) mod config;
 pub(crate) mod image;
 mod migration;

@@ -13,6 +13,8 @@ pub struct Config {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct DiscordConfig {
     pub admin: Vec<u64>,
+    #[serde(default)]
+    pub anonymous_revealer: Option<u64>,
 }
 
 pub static CONFIG: LazyLock<Config> = LazyLock::new(|| {
@@ -70,6 +72,14 @@ mod tests {
                 "Each segment of the token should contain only letters, digits, hyphens, or underscores"
             );
         }
+    }
+
+    #[test]
+    fn discord_config_allows_missing_anonymous_revealer() {
+        let config: DiscordConfig =
+            serde_json::from_str(r#"{"admin":[1,2]}"#).expect("config should parse");
+        assert_eq!(config.admin, vec![1, 2]);
+        assert!(config.anonymous_revealer.is_none());
     }
 
     #[test]

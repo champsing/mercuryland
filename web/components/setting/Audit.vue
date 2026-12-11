@@ -56,6 +56,10 @@ const categoryStyles: Record<string, { label: string; chip: string }> = {
         label: "投票",
         chip: "border-rose-400/30 bg-rose-400/15 text-rose-200",
     },
+    anonymous: {
+        label: "匿名",
+        chip: "border-slate-400/30 bg-slate-400/15 text-slate-200",
+    },
 };
 
 const categoryOptions = [

@@ -1,6 +1,4 @@
-// [DEPRECATED 2026-11] 匿名頻道功能已停用，檔案保留供日後參考，
-// 不再納入編譯。詳見 src/discord/anonymous.rs。
-// mod anonymous;
+mod anonymous;
 mod auth;
 mod coin;
 mod command_mentions;
@@ -25,6 +23,12 @@ type Data = ();
 type Context<'a> = poise::Context<'a, Data, ServerError>;
 
 static HTTP: OnceLock<Arc<Http>> = OnceLock::new();
+
+/// The Discord HTTP client, if the bot has started. Used by the anonymous
+/// shutdown dump, which may run while the gateway task is winding down.
+pub fn http() -> Option<Arc<Http>> {
+    HTTP.get().cloned()
+}
 
 #[derive(Debug, Clone, Copy)]
 pub enum Receiver {
@@ -271,7 +275,31 @@ pub async fn run() -> Result<(), ServerError> {
                 subcommand_required: true,
                 ..vote::vote()
             },
+            poise::Command {
+                name: String::from("anonymous"),
+                description: Some(String::from("Anonymous messaging")),
+                description_localizations: HashMap::from([(
+                    zh_tw.clone(),
+                    String::from("匿名發言"),
+                )]),
+                help_text: Some(String::from("匿名發言相關指令。")),
+                subcommands: vec![poise::Command {
+                    name: String::from("create"),
+                    description: Some(String::from("Post the anonymous message button")),
+                    description_localizations: HashMap::from([(
+                        zh_tw.clone(),
+                        String::from("放置匿名發言按鈕"),
+                    )]),
+                    help_text: Some(String::from("在目前頻道放置匿名發言按鈕。")),
+                    ..anonymous::create()
+                }],
+                subcommand_required: true,
+                ..anonymous::anonymous()
+            },
         ],
+        event_handler: |ctx, event, _framework, _data| {
+            Box::pin(anonymous::handle_event(ctx, event))
+        },
         ..Default::default()
     };
 

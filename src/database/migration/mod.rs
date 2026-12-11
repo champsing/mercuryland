@@ -14,9 +14,10 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (11, include_str!("011_anonymous_table.sql")),
     (12, include_str!("012_drop_anonymous_content.sql")),
     (13, include_str!("013_penalty_renumber.sql")),
+    (14, include_str!("014_anonymous_escrow.sql")),
 ];
 
-const VERSION: u32 = 13;
+const VERSION: u32 = 14;
 
 pub fn run_migration(transaction: &rusqlite::Transaction) -> Result<(), ServerError> {
     let mut version =
@@ -113,13 +114,19 @@ mod tests {
              (42, '2025-01-03', 'C', '<p>C</p>', 2, '[]');",
         )?;
 
-        // Pretend the renumber migration has not run yet, then run it.
+        // Pretend the renumber migration has not run yet, then run only that
+        // migration's SQL. Calling `run_migration` here would also re-run
+        // migration 14, whose tables already exist on this in-memory database.
         conn.pragma_update(None, "user_version", &12)?;
-        let tran = conn.transaction()?;
-        run_migration(&tran)?;
-        tran.commit()?;
+        let renumber = MIGRATIONS
+            .iter()
+            .find(|(id, _)| *id == 13)
+            .map(|(_, sql)| *sql)
+            .expect("migration 13 is registered");
+        conn.execute_batch(renumber)?;
+        conn.pragma_update(None, "user_version", &13)?;
 
-        assert_eq!(user_version(&conn)?, VERSION);
+        assert_eq!(user_version(&conn)?, 13);
 
         let mut statement = conn.prepare("SELECT id, name, detail FROM penalty ORDER BY id")?;
         let rows = statement
@@ -151,6 +158,48 @@ mod tests {
             row.get(0)
         })?;
         assert_eq!(new_id, 4);
+
+        Ok(())
+    }
+
+    #[test]
+    fn anonymous_escrow_migration_drops_legacy_table_and_continues_numbering()
+    -> Result<(), ServerError> {
+        let mut conn = Connection::open_in_memory()?;
+        let tran = conn.transaction()?;
+        for (id, sql) in MIGRATIONS.iter().filter(|(id, _)| *id <= 13) {
+            assert!(*id <= 13);
+            tran.execute_batch(sql)?;
+        }
+        tran.execute("PRAGMA user_version = 13;", ())?;
+        tran.commit()?;
+
+        conn.execute(
+            "INSERT INTO anonymous (id, author, updated_at) VALUES (8, 123, '2025-10-10T12:00:00Z')",
+            [],
+        )?;
+
+        let tran = conn.transaction()?;
+        run_migration(&tran)?;
+        tran.commit()?;
+
+        assert_eq!(user_version(&conn)?, VERSION);
+
+        let legacy_tables: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'anonymous'",
+            [],
+            |row| row.get(0),
+        )?;
+        assert_eq!(legacy_tables, 0);
+
+        conn.execute(
+            "INSERT INTO anonymous_message
+                (session_id, author_hash, content, guild_id, public_channel_id, created_at)
+             VALUES ('session', 'hash', 'content', 1, 2, '2026-01-01T00:00:00Z')",
+            [],
+        )?;
+        let id: i64 = conn.query_row("SELECT id FROM anonymous_message", [], |row| row.get(0))?;
+        assert_eq!(id, 9);
 
         Ok(())
     }

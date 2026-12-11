@@ -1,3 +1,4 @@
+pub mod anonymous;
 pub mod audit;
 mod coin;
 mod config;

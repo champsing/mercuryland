@@ -31,11 +31,12 @@ pub enum Category {
     Coin,
     User,
     Vote,
+    Anonymous,
 }
 
 impl Category {
     /// Every category, in declaration order.
-    pub const ALL: [Category; 9] = [
+    pub const ALL: [Category; 10] = [
         Category::Auth,
         Category::Penalty,
         Category::Video,
@@ -45,6 +46,7 @@ impl Category {
         Category::Coin,
         Category::User,
         Category::Vote,
+        Category::Anonymous,
     ];
 
     /// The snake_case stem used in daily file names.
@@ -59,6 +61,7 @@ impl Category {
             Category::Coin => "coin",
             Category::User => "user",
             Category::Vote => "vote",
+            Category::Anonymous => "anonymous",
         }
     }
 
@@ -74,6 +77,7 @@ impl Category {
             "coin" => Some(Category::Coin),
             "user" => Some(Category::User),
             "vote" => Some(Category::Vote),
+            "anonymous" => Some(Category::Anonymous),
             _ => None,
         }
     }
@@ -82,7 +86,7 @@ impl Category {
     pub fn retention(self) -> Retention {
         match self {
             Category::Auth => Retention::Months(3),
-            Category::Coin | Category::Wheel => Retention::Months(6),
+            Category::Coin | Category::Wheel | Category::Anonymous => Retention::Months(6),
             Category::Penalty
             | Category::Video
             | Category::Image
@@ -682,6 +686,7 @@ mod tests {
         assert_eq!(Category::Auth.retention(), Retention::Months(3));
         assert_eq!(Category::Coin.retention(), Retention::Months(6));
         assert_eq!(Category::Wheel.retention(), Retention::Months(6));
+        assert_eq!(Category::Anonymous.retention(), Retention::Months(6));
         for category in [
             Category::Penalty,
             Category::Video,

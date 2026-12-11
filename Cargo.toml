@@ -17,6 +17,7 @@ serde_json = "1.0"
 rand = "0.8"
 sha2 = "0.10"
 hmac = "0.12"
+zeroize = "1"
 jwt = "0.16"
 # database
 rusqlite = { version = "0.32", features = [

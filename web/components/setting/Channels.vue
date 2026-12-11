@@ -8,11 +8,13 @@ import SettingCard from "./SettingCard.vue";
 const showPenaltyChannelModal = ref(false);
 const showCoinChannelModal = ref(false);
 const showVoteConfigModal = ref(false);
+const showAnonymousRecordModal = ref(false);
 
 const penaltyChannel = ref("");
 const coinChannel = ref("");
 const voteChannel = ref("");
 const voteMessage = ref("");
+const anonymousRecordChannel = ref("");
 
 const pillClass =
     "inline-flex w-full items-center justify-start gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-zinc-200 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60";
@@ -96,12 +98,35 @@ async function saveVoteConfig() {
         console.error("Failed to save vote config", error);
     }
 }
+
+// --- 匿名記錄頻道 ---
+async function openAnonymousRecordModal() {
+    try {
+        const { data } = await api.get("/api/setting/config?id=5");
+        anonymousRecordChannel.value = data.value ?? "";
+        showAnonymousRecordModal.value = true;
+    } catch (error) {
+        console.error("Failed to fetch anonymous record channel", error);
+    }
+}
+
+async function saveAnonymousRecordChannel() {
+    try {
+        await api.post("/api/setting/config", {
+            id: 5,
+            value: anonymousRecordChannel.value,
+        });
+        showAnonymousRecordModal.value = false;
+    } catch (error) {
+        console.error("Failed to save anonymous record channel", error);
+    }
+}
 </script>
 
 <template>
     <SettingCard
         title="頻道與訊息"
-        description="設定 Discord 懲罰頻道、交易所頻道與投票訊息。"
+        description="設定 Discord 懲罰頻道、交易所頻道、投票訊息與匿名記錄頻道。"
     >
         <div class="flex flex-col gap-2">
             <button
@@ -131,6 +156,14 @@ async function saveVoteConfig() {
             >
                 <VaIcon name="how_to_vote" size="small" aria-hidden="true" />
                 投票頻道與訊息
+            </button>
+            <button
+                type="button"
+                :class="pillClass"
+                @click="openAnonymousRecordModal"
+            >
+                <VaIcon name="visibility_off" size="small" aria-hidden="true" />
+                匿名記錄頻道
             </button>
         </div>
     </SettingCard>
@@ -169,5 +202,20 @@ async function saveVoteConfig() {
             <VaInput v-model="voteChannel" label="投票頻道" class="w-full" />
             <VaInput v-model="voteMessage" label="投票訊息" class="w-full" />
         </div>
+    </VaModal>
+
+    <VaModal
+        v-model="showAnonymousRecordModal"
+        aria-label="匿名記錄頻道設定"
+        @ok="saveAnonymousRecordChannel"
+        ok-text="保存"
+        cancel-text="取消"
+        :mobile-fullscreen="false"
+    >
+        <VaInput
+            v-model="anonymousRecordChannel"
+            label="匿名記錄頻道 ID（僅限 bot 與惡靈可見）"
+            class="w-full"
+        />
     </VaModal>
 </template>
