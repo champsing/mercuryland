@@ -8,13 +8,13 @@ import SettingCard from "./SettingCard.vue";
 const showPenaltyChannelModal = ref(false);
 const showCoinChannelModal = ref(false);
 const showVoteConfigModal = ref(false);
-const showAnonymousRecordModal = ref(false);
+const showAnonymousEnvelopeModal = ref(false);
 
 const penaltyChannel = ref("");
 const coinChannel = ref("");
 const voteChannel = ref("");
 const voteMessage = ref("");
-const anonymousRecordChannel = ref("");
+const anonymousEnvelopeChannel = ref("");
 
 const pillClass =
     "inline-flex w-full items-center justify-start gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-zinc-200 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60";
@@ -99,24 +99,24 @@ async function saveVoteConfig() {
     }
 }
 
-// --- 匿名記錄頻道 ---
-async function openAnonymousRecordModal() {
+// --- 匿名信封頻道 ---
+async function openAnonymousEnvelopeModal() {
     try {
         const { data } = await api.get("/api/setting/config?id=5");
-        anonymousRecordChannel.value = data.value ?? "";
-        showAnonymousRecordModal.value = true;
+        anonymousEnvelopeChannel.value = data.value ?? "";
+        showAnonymousEnvelopeModal.value = true;
     } catch (error) {
         console.error("Failed to fetch anonymous record channel", error);
     }
 }
 
-async function saveAnonymousRecordChannel() {
+async function saveAnonymousEnvelopeChannel() {
     try {
         await api.post("/api/setting/config", {
             id: 5,
-            value: anonymousRecordChannel.value,
+            value: anonymousEnvelopeChannel.value,
         });
-        showAnonymousRecordModal.value = false;
+        showAnonymousEnvelopeModal.value = false;
     } catch (error) {
         console.error("Failed to save anonymous record channel", error);
     }
@@ -126,7 +126,7 @@ async function saveAnonymousRecordChannel() {
 <template>
     <SettingCard
         title="頻道與訊息"
-        description="設定 Discord 懲罰頻道、交易所頻道、投票訊息與匿名記錄頻道。"
+        description="設定 Discord 懲罰頻道、交易所頻道、投票訊息與匿名信封頻道。"
     >
         <div class="flex flex-col gap-2">
             <button
@@ -160,10 +160,10 @@ async function saveAnonymousRecordChannel() {
             <button
                 type="button"
                 :class="pillClass"
-                @click="openAnonymousRecordModal"
+                @click="openAnonymousEnvelopeModal"
             >
                 <VaIcon name="visibility_off" size="small" aria-hidden="true" />
-                匿名記錄頻道
+                匿名信封頻道
             </button>
         </div>
     </SettingCard>
@@ -205,16 +205,16 @@ async function saveAnonymousRecordChannel() {
     </VaModal>
 
     <VaModal
-        v-model="showAnonymousRecordModal"
-        aria-label="匿名記錄頻道設定"
-        @ok="saveAnonymousRecordChannel"
+        v-model="showAnonymousEnvelopeModal"
+        aria-label="匿名信封頻道設定"
+        @ok="saveAnonymousEnvelopeChannel"
         ok-text="保存"
         cancel-text="取消"
         :mobile-fullscreen="false"
     >
         <VaInput
-            v-model="anonymousRecordChannel"
-            label="匿名記錄頻道 ID（僅限 bot 與惡靈可見）"
+            v-model="anonymousEnvelopeChannel"
+            label="匿名信封頻道 ID（A 傳給 guardian 的私密頻道）"
             class="w-full"
         />
     </VaModal>

@@ -14,7 +14,7 @@ pub struct Config {
 pub struct DiscordConfig {
     pub admin: Vec<u64>,
     #[serde(default)]
-    pub anonymous_revealer: Option<u64>,
+    pub anonymous_guardian_pubkey: Option<String>,
 }
 
 pub static CONFIG: LazyLock<Config> = LazyLock::new(|| {
@@ -75,11 +75,11 @@ mod tests {
     }
 
     #[test]
-    fn discord_config_allows_missing_anonymous_revealer() {
+    fn discord_config_allows_missing_anonymous_guardian_pubkey() {
         let config: DiscordConfig =
             serde_json::from_str(r#"{"admin":[1,2]}"#).expect("config should parse");
         assert_eq!(config.admin, vec![1, 2]);
-        assert!(config.anonymous_revealer.is_none());
+        assert!(config.anonymous_guardian_pubkey.is_none());
     }
 
     #[test]

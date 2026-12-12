@@ -10,7 +10,7 @@ pub enum Config {
     ChannelVote = 2,
     MessageVote = 3,
     YoutubeChannelId = 4,
-    ChannelAnonymousRecord = 5,
+    ChannelAnonymousEnvelope = 5,
 }
 
 #[derive(Debug, Iden)]
@@ -30,7 +30,7 @@ impl Config {
             Config::ChannelVote => "channel_vote",
             Config::MessageVote => "message_vote",
             Config::YoutubeChannelId => "youtube_channel_id",
-            Config::ChannelAnonymousRecord => "channel_anonymous_record",
+            Config::ChannelAnonymousEnvelope => "channel_anonymous_envelope",
         }
     }
 
@@ -127,8 +127,8 @@ mod tests {
         assert_eq!(Config::MessageVote.key(), "message_vote");
         assert_eq!(Config::YoutubeChannelId.key(), "youtube_channel_id");
         assert_eq!(
-            Config::ChannelAnonymousRecord.key(),
-            "channel_anonymous_record"
+            Config::ChannelAnonymousEnvelope.key(),
+            "channel_anonymous_envelope"
         );
     }
 }

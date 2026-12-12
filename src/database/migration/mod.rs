@@ -15,9 +15,10 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (12, include_str!("012_drop_anonymous_content.sql")),
     (13, include_str!("013_penalty_renumber.sql")),
     (14, include_str!("014_anonymous_escrow.sql")),
+    (15, include_str!("015_anonymous_guardian.sql")),
 ];
 
-const VERSION: u32 = 14;
+const VERSION: u32 = 15;
 
 pub fn run_migration(transaction: &rusqlite::Transaction) -> Result<(), ServerError> {
     let mut version =
@@ -192,10 +193,17 @@ mod tests {
         )?;
         assert_eq!(legacy_tables, 0);
 
+        let session_tables: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'anonymous_session'",
+            [],
+            |row| row.get(0),
+        )?;
+        assert_eq!(session_tables, 0);
+
         conn.execute(
             "INSERT INTO anonymous_message
-                (session_id, author_hash, content, guild_id, public_channel_id, created_at)
-             VALUES ('session', 'hash', 'content', 1, 2, '2026-01-01T00:00:00Z')",
+                (author_hash, content, guild_id, public_channel_id, created_at, guardian_status)
+             VALUES ('hash', 'content', 1, 2, '2026-01-01T00:00:00Z', 'pending')",
             [],
         )?;
         let id: i64 = conn.query_row("SELECT id FROM anonymous_message", [], |row| row.get(0))?;

@@ -18,6 +18,8 @@ rand = "0.8"
 sha2 = "0.10"
 hmac = "0.12"
 zeroize = "1"
+age = "0.13"
+base64 = "0.22"
 jwt = "0.16"
 # database
 rusqlite = { version = "0.32", features = [

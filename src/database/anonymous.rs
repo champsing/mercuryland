@@ -3,30 +3,27 @@ use chrono::{DateTime, Utc};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 use serde::{Deserialize, Serialize};
 
-const MESSAGE_COLUMNS: &str = "id, session_id, author_hash, content, image_url, guild_id, \
-     public_channel_id, public_message_id, record_channel_id, record_message_id, created_at, \
-     revealed_at, revealed_by";
+const MESSAGE_COLUMNS: &str = "id, author_hash, content, image_url, guild_id, \
+     public_channel_id, public_message_id, created_at, guardian_ciphertext, \
+     guardian_status, guardian_envelope_id, guardian_sent_at, guardian_attempt_at";
 
-const SESSION_COLUMNS: &str = "id, started_at, ended_at, status, record_channel_id, \
-     dump_message_id, author_count";
-
-/// One anonymous post. The author is deliberately absent: only the per-session
-/// HMAC and the in-memory escrow map can identify them.
+/// One anonymous post. The author is deliberately absent: the UID only exists
+/// inside the age ciphertext addressed to the guardian bot.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AnonymousMessage {
     pub id: i64,
-    pub session_id: String,
     pub author_hash: String,
     pub content: String,
     pub image_url: Option<String>,
     pub guild_id: i64,
     pub public_channel_id: i64,
     pub public_message_id: Option<i64>,
-    pub record_channel_id: Option<i64>,
-    pub record_message_id: Option<i64>,
     pub created_at: DateTime<Utc>,
-    pub revealed_at: Option<DateTime<Utc>>,
-    pub revealed_by: Option<i64>,
+    pub guardian_ciphertext: Option<Vec<u8>>,
+    pub guardian_status: String,
+    pub guardian_envelope_id: Option<i64>,
+    pub guardian_sent_at: Option<DateTime<Utc>>,
+    pub guardian_attempt_at: Option<DateTime<Utc>>,
 }
 
 impl TryFrom<&Row<'_>> for AnonymousMessage {
@@ -35,223 +32,144 @@ impl TryFrom<&Row<'_>> for AnonymousMessage {
     fn try_from(value: &Row<'_>) -> Result<Self, Self::Error> {
         Ok(Self {
             id: value.get("id")?,
-            session_id: value.get("session_id")?,
             author_hash: value.get("author_hash")?,
             content: value.get("content")?,
             image_url: value.get("image_url")?,
             guild_id: value.get("guild_id")?,
             public_channel_id: value.get("public_channel_id")?,
             public_message_id: value.get("public_message_id")?,
-            record_channel_id: value.get("record_channel_id")?,
-            record_message_id: value.get("record_message_id")?,
             created_at: value.get("created_at")?,
-            revealed_at: value.get("revealed_at")?,
-            revealed_by: value.get("revealed_by")?,
+            guardian_ciphertext: value.get("guardian_ciphertext")?,
+            guardian_status: value.get("guardian_status")?,
+            guardian_envelope_id: value.get("guardian_envelope_id")?,
+            guardian_sent_at: value.get("guardian_sent_at")?,
+            guardian_attempt_at: value.get("guardian_attempt_at")?,
         })
     }
 }
 
-/// A process lifetime. The dump attachment (when present) is the only place
-/// the hash -> author mapping survives a restart.
-#[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct AnonymousSession {
-    pub id: String,
-    pub started_at: DateTime<Utc>,
-    pub ended_at: Option<DateTime<Utc>>,
-    pub status: String,
-    pub record_channel_id: Option<i64>,
-    pub dump_message_id: Option<i64>,
-    pub author_count: i64,
-}
-
-impl TryFrom<&Row<'_>> for AnonymousSession {
-    type Error = rusqlite::Error;
-
-    fn try_from(value: &Row<'_>) -> Result<Self, Self::Error> {
-        Ok(Self {
-            id: value.get("id")?,
-            started_at: value.get("started_at")?,
-            ended_at: value.get("ended_at")?,
-            status: value.get("status")?,
-            record_channel_id: value.get("record_channel_id")?,
-            dump_message_id: value.get("dump_message_id")?,
-            author_count: value.get("author_count")?,
-        })
-    }
-}
-
-/// Insert the session row on the first anonymous post of this process.
-pub fn ensure_session(
-    transaction: &Transaction,
-    id: &str,
-    started_at: DateTime<Utc>,
-) -> Result<(), ServerError> {
-    transaction.execute(
-        "INSERT OR IGNORE INTO anonymous_session (id, started_at, status, author_count)
-         VALUES (?1, ?2, 'active', 0)",
-        params![id, started_at],
-    )?;
-    Ok(())
-}
-
-/// Insert a message and return its anonymous number.
-pub fn insert_message(
+/// Insert a pending row. The ciphertext is written in the same transaction
+/// immediately afterwards, so a committed row always has its escrow payload.
+pub fn insert_pending(
     transaction: &Transaction,
     message: &AnonymousMessage,
 ) -> Result<i64, ServerError> {
     transaction.execute(
         "INSERT INTO anonymous_message
-            (session_id, author_hash, content, image_url, guild_id, public_channel_id,
-             record_channel_id, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            (author_hash, content, image_url, guild_id, public_channel_id, created_at,
+             guardian_status)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'pending')",
         params![
-            message.session_id,
             message.author_hash,
             message.content,
             message.image_url,
             message.guild_id,
             message.public_channel_id,
-            message.record_channel_id,
             message.created_at,
         ],
     )?;
     Ok(transaction.last_insert_rowid())
 }
 
-/// Record the Discord message IDs after the posts succeed.
-pub fn set_message_ids(
+pub fn set_ciphertext(
     transaction: &Transaction,
     id: i64,
-    public_message_id: i64,
-    record_message_id: Option<i64>,
+    ciphertext: &[u8],
 ) -> Result<(), ServerError> {
     transaction.execute(
-        "UPDATE anonymous_message
-            SET public_message_id = ?1, record_message_id = ?2
-          WHERE id = ?3",
-        params![public_message_id, record_message_id, id],
+        "UPDATE anonymous_message SET guardian_ciphertext = ?1 WHERE id = ?2",
+        params![ciphertext, id],
     )?;
     Ok(())
 }
 
-pub fn delete_message(transaction: &Transaction, id: i64) -> Result<(), ServerError> {
-    transaction.execute("DELETE FROM anonymous_message WHERE id = ?1", [id])?;
+pub fn set_public_message_id(
+    transaction: &Transaction,
+    id: i64,
+    public_message_id: i64,
+) -> Result<(), ServerError> {
+    transaction.execute(
+        "UPDATE anonymous_message SET public_message_id = ?1 WHERE id = ?2",
+        params![public_message_id, id],
+    )?;
     Ok(())
 }
 
-pub fn by_public_message_id(
-    transaction: &Transaction,
-    public_message_id: i64,
-) -> Result<Option<AnonymousMessage>, ServerError> {
-    let query =
-        format!("SELECT {MESSAGE_COLUMNS} FROM anonymous_message WHERE public_message_id = ?1");
+pub fn by_id(transaction: &Transaction, id: i64) -> Result<Option<AnonymousMessage>, ServerError> {
+    let query = format!("SELECT {MESSAGE_COLUMNS} FROM anonymous_message WHERE id = ?1");
     let mut statement = transaction.prepare(&query)?;
     let message = statement
-        .query_row([public_message_id], |row| AnonymousMessage::try_from(row))
+        .query_row([id], |row| AnonymousMessage::try_from(row))
         .optional()?;
     Ok(message)
 }
 
-/// Atomically claim the reveal. Returns false when another reaction already
-/// revealed the message.
-pub fn mark_revealed(
+/// Atomically take ownership of one pending envelope.
+pub fn claim_pending(
     transaction: &Transaction,
     id: i64,
-    revealed_by: i64,
-    revealed_at: DateTime<Utc>,
+    attempted_at: DateTime<Utc>,
 ) -> Result<bool, ServerError> {
     let affected = transaction.execute(
         "UPDATE anonymous_message
-            SET revealed_at = ?1, revealed_by = ?2
-          WHERE id = ?3 AND revealed_at IS NULL",
-        params![revealed_at, revealed_by, id],
+            SET guardian_status = 'sending', guardian_attempt_at = ?1
+          WHERE id = ?2 AND guardian_status = 'pending'",
+        params![attempted_at, id],
     )?;
     Ok(affected == 1)
 }
 
-/// Undo a claimed reveal when posting the reveal embed failed, so a later
-/// reaction can retry.
-pub fn unmark_revealed(transaction: &Transaction, id: i64) -> Result<(), ServerError> {
+pub fn mark_pending(transaction: &Transaction, id: i64) -> Result<(), ServerError> {
     transaction.execute(
-        "UPDATE anonymous_message
-            SET revealed_at = NULL, revealed_by = NULL
-          WHERE id = ?1",
+        "UPDATE anonymous_message SET guardian_status = 'pending' WHERE id = ?1",
         [id],
     )?;
     Ok(())
 }
 
-pub fn session_by_id(
+pub fn mark_sent(
     transaction: &Transaction,
-    id: &str,
-) -> Result<Option<AnonymousSession>, ServerError> {
-    let query = format!("SELECT {SESSION_COLUMNS} FROM anonymous_session WHERE id = ?1");
-    let mut statement = transaction.prepare(&query)?;
-    let session = statement
-        .query_row([id], |row| AnonymousSession::try_from(row))
-        .optional()?;
-    Ok(session)
-}
-
-pub fn mark_session_dumped(
-    transaction: &Transaction,
-    id: &str,
-    ended_at: DateTime<Utc>,
-    record_channel_id: i64,
-    dump_message_id: i64,
-    author_count: i64,
+    id: i64,
+    envelope_id: i64,
+    sent_at: DateTime<Utc>,
 ) -> Result<(), ServerError> {
     transaction.execute(
-        "UPDATE anonymous_session
-            SET ended_at = ?1, status = 'dumped', record_channel_id = ?2,
-                dump_message_id = ?3, author_count = ?4
-          WHERE id = ?5",
-        params![
-            ended_at,
-            record_channel_id,
-            dump_message_id,
-            author_count,
-            id
-        ],
+        "UPDATE anonymous_message
+            SET guardian_status = 'sent', guardian_envelope_id = ?1, guardian_sent_at = ?2
+          WHERE id = ?3",
+        params![envelope_id, sent_at, id],
     )?;
     Ok(())
 }
 
-pub fn mark_session_lost(
-    transaction: &Transaction,
-    id: &str,
-    ended_at: DateTime<Utc>,
-) -> Result<(), ServerError> {
+/// Return rows stuck in `sending` (a crash between claim and send) to the
+/// retry queue. Called once at startup.
+pub fn reset_sending(transaction: &Transaction) -> Result<(), ServerError> {
     transaction.execute(
-        "UPDATE anonymous_session
-            SET ended_at = ?1, status = 'lost'
-          WHERE id = ?2",
-        params![ended_at, id],
+        "UPDATE anonymous_message SET guardian_status = 'pending'
+          WHERE guardian_status = 'sending'",
+        [],
     )?;
     Ok(())
 }
 
-/// Mark every still-active session as lost and return the sessions that were
-/// changed, for auditing. Sessions are only active while their process is
-/// alive, so every row found here belongs to a crashed/ungraceful shutdown.
-pub fn orphan_active_sessions(
-    transaction: &Transaction,
-    ended_at: DateTime<Utc>,
-) -> Result<Vec<AnonymousSession>, ServerError> {
-    let query = format!("SELECT {SESSION_COLUMNS} FROM anonymous_session WHERE status = 'active'");
-    let sessions = {
-        let mut statement = transaction.prepare(&query)?;
-        statement
-            .query_and_then([], |row| AnonymousSession::try_from(row))?
-            .collect::<Result<Vec<_>, _>>()?
-    };
-    transaction.execute(
-        "UPDATE anonymous_session
-            SET ended_at = ?1, status = 'lost'
-          WHERE status = 'active'",
-        [ended_at],
+pub fn pending_ids(transaction: &Transaction) -> Result<Vec<i64>, ServerError> {
+    let mut statement = transaction.prepare(
+        "SELECT id FROM anonymous_message
+          WHERE guardian_status = 'pending'
+            AND public_message_id IS NOT NULL
+            AND guardian_ciphertext IS NOT NULL
+          ORDER BY id",
     )?;
-    Ok(sessions)
+    let ids = statement
+        .query_map([], |row| row.get::<_, i64>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(ids)
+}
+
+pub fn delete_message(transaction: &Transaction, id: i64) -> Result<(), ServerError> {
+    transaction.execute("DELETE FROM anonymous_message WHERE id = ?1", [id])?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -268,88 +186,87 @@ mod tests {
         Ok(conn)
     }
 
-    fn sample_message(session_id: &str) -> AnonymousMessage {
+    fn sample_message() -> AnonymousMessage {
         AnonymousMessage {
             id: 0,
-            session_id: session_id.to_string(),
             author_hash: "hash".to_string(),
             content: "hello".to_string(),
             image_url: None,
             guild_id: 1,
             public_channel_id: 2,
             public_message_id: None,
-            record_channel_id: Some(3),
-            record_message_id: None,
             created_at: Utc::now(),
-            revealed_at: None,
-            revealed_by: None,
+            guardian_ciphertext: None,
+            guardian_status: "pending".to_string(),
+            guardian_envelope_id: None,
+            guardian_sent_at: None,
+            guardian_attempt_at: None,
         }
     }
 
     #[test]
-    fn insert_and_read() -> Result<(), ServerError> {
+    fn insert_claim_and_send() -> Result<(), ServerError> {
         let mut conn = setup_conn()?;
         let now = Utc::now();
         let tran = conn.transaction()?;
-        ensure_session(&tran, "session", now)?;
-        let id = insert_message(&tran, &sample_message("session"))?;
-        set_message_ids(&tran, id, 100, Some(200))?;
+        let id = insert_pending(&tran, &sample_message())?;
+        set_ciphertext(&tran, id, b"ciphertext")?;
+        set_public_message_id(&tran, id, 100)?;
+        assert!(claim_pending(&tran, id, now)?);
+        assert!(!claim_pending(&tran, id, now)?);
+        mark_sent(&tran, id, 200, now)?;
         tran.commit()?;
 
         let tran = conn.transaction()?;
-        let message = by_public_message_id(&tran, 100)?.expect("message");
-        assert_eq!(message.id, id);
-        assert_eq!(message.session_id, "session");
-        assert_eq!(message.author_hash, "hash");
-        assert_eq!(message.record_message_id, Some(200));
-        assert!(message.revealed_at.is_none());
+        let message = by_id(&tran, id)?.expect("message");
+        assert_eq!(message.guardian_status, "sent");
+        assert_eq!(message.public_message_id, Some(100));
+        assert_eq!(message.guardian_envelope_id, Some(200));
+        assert_eq!(
+            message.guardian_ciphertext.as_deref(),
+            Some(&b"ciphertext"[..])
+        );
         tran.finish()?;
         Ok(())
     }
 
     #[test]
-    fn reveal_is_idempotent() -> Result<(), ServerError> {
+    fn pending_ids_require_a_public_post_and_ciphertext() -> Result<(), ServerError> {
         let mut conn = setup_conn()?;
         let now = Utc::now();
         let tran = conn.transaction()?;
-        ensure_session(&tran, "session", now)?;
-        let id = insert_message(&tran, &sample_message("session"))?;
-        assert!(mark_revealed(&tran, id, 42, now)?);
-        assert!(!mark_revealed(&tran, id, 42, now)?);
-        unmark_revealed(&tran, id)?;
-        assert!(mark_revealed(&tran, id, 42, now)?);
+        let ready = insert_pending(&tran, &sample_message())?;
+        set_ciphertext(&tran, ready, b"ct")?;
+        set_public_message_id(&tran, ready, 100)?;
+
+        let no_public = insert_pending(&tran, &sample_message())?;
+        set_ciphertext(&tran, no_public, b"ct")?;
+
+        let no_ciphertext = insert_pending(&tran, &sample_message())?;
+        set_public_message_id(&tran, no_ciphertext, 101)?;
+
+        assert_eq!(pending_ids(&tran)?, vec![ready]);
+        assert!(claim_pending(&tran, ready, now)?);
+        assert!(pending_ids(&tran)?.is_empty());
+        tran.commit()?;
+
+        let tran = conn.transaction()?;
+        reset_sending(&tran)?;
+        let ids = pending_ids(&tran)?;
+        assert!(ids.contains(&ready));
+        assert!(!ids.contains(&no_public));
+        assert!(!ids.contains(&no_ciphertext));
         tran.commit()?;
         Ok(())
     }
 
     #[test]
-    fn session_state_transitions() -> Result<(), ServerError> {
+    fn delete_removes_the_row() -> Result<(), ServerError> {
         let mut conn = setup_conn()?;
-        let now = Utc::now();
         let tran = conn.transaction()?;
-        ensure_session(&tran, "session", now)?;
-        mark_session_dumped(&tran, "session", now, 5, 6, 7)?;
-        let session = session_by_id(&tran, "session")?.expect("session");
-        assert_eq!(session.status, "dumped");
-        assert_eq!(session.record_channel_id, Some(5));
-        assert_eq!(session.dump_message_id, Some(6));
-        assert_eq!(session.author_count, 7);
-        tran.commit()?;
-
-        let tran = conn.transaction()?;
-        ensure_session(&tran, "other", now)?;
-        let orphans = orphan_active_sessions(&tran, now)?;
-        assert_eq!(orphans.len(), 1);
-        assert_eq!(orphans[0].id, "other");
-        assert_eq!(
-            session_by_id(&tran, "other")?.expect("other").status,
-            "lost"
-        );
-        // The dumped session is untouched.
-        assert_eq!(
-            session_by_id(&tran, "session")?.expect("session").status,
-            "dumped"
-        );
+        let id = insert_pending(&tran, &sample_message())?;
+        delete_message(&tran, id)?;
+        assert!(by_id(&tran, id)?.is_none());
         tran.commit()?;
         Ok(())
     }

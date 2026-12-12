@@ -1,76 +1,111 @@
 use crate::audit::{self, Actor, AuditRecord, Category};
+use crate::config::CONFIG;
 use crate::database;
 use crate::database::anonymous as anonymous_db;
-use crate::database::anonymous::{AnonymousMessage, AnonymousSession};
+use crate::database::anonymous::AnonymousMessage;
 use crate::database::config::Config;
 use crate::error::ServerError;
-use chrono::{DateTime, Utc};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use chrono::Utc;
 use hmac::{Hmac, Mac};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
-use serenity::all::{ChannelId, CreateAttachment, CreateMessage, Http, MessageId};
+use serenity::all::{ChannelId, CreateAllowedMentions, CreateAttachment, CreateMessage, Http};
 use sha2::Sha256;
-use std::collections::HashMap;
 use std::fmt::Write as _;
-use std::sync::{Arc, LazyLock, Mutex, OnceLock};
-use zeroize::{Zeroize, Zeroizing};
+use std::io::{Read, Write as IoWrite};
+use std::sync::OnceLock;
+use std::time::Duration;
+use zeroize::Zeroizing;
 
+const ENVELOPE_SCHEMA: u32 = 1;
+const PAYLOAD_SCHEMA: u32 = 1;
 const HASH_DOMAIN: &[u8] = b"anonymous-author-v1";
 
-/// What the escrow map remembers about an author. It never reaches SQLite;
-/// the only durable copy is the JSON dump posted to the private record channel
-/// during a graceful shutdown.
+/// The plaintext carried inside the age ciphertext. The ids bind the
+/// ciphertext to one public message so a stored envelope cannot be replayed
+/// against another message.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct EscrowedAuthor {
+pub struct EncryptedPayload {
+    pub schema: u32,
+    pub anonymous_id: i64,
     pub uid: u64,
+    /// Captured at submission so the guardian can still render a name if the
+    /// account has left the guild by reveal time.
+    #[serde(default)]
     pub handle: String,
+    #[serde(default)]
     pub display_name: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SessionState {
-    Active,
-    Draining,
-    Done,
+/// The JSON attachment A posts to the guardian's private envelope channel.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Envelope {
+    pub schema: u32,
+    pub anonymous_id: i64,
+    pub public_message_id: i64,
+    pub guild_id: i64,
+    pub public_channel_id: i64,
+    pub content: String,
+    pub image_url: Option<String>,
+    pub author_hash: String,
+    /// Base64 of the age ciphertext.
+    pub ciphertext: String,
+    pub created_at: String,
 }
 
-struct SessionInner {
-    key: Zeroizing<[u8; 32]>,
-    authors: HashMap<String, EscrowedAuthor>,
-    state: SessionState,
-}
+/// Per-process HMAC key for the pseudonymous author hash shown in the record
+/// log. It is unrelated to the guardian's decryption key and is never
+/// persisted, so the hash changes across process restarts.
+static HASH_KEY: OnceLock<Zeroizing<[u8; 32]>> = OnceLock::new();
+/// The guardian's public key, pinned through `data/config.json`.
+static GUARDIAN_PUBKEY: OnceLock<String> = OnceLock::new();
 
-struct Session {
-    id: String,
-    started_at: DateTime<Utc>,
-    inner: Mutex<SessionInner>,
-}
+/// Load the guardian public key, generate the hash key, and recover any
+/// envelope that was mid-send when the process last stopped.
+#[allow(deprecated)]
+pub async fn init() -> Result<(), ServerError> {
+    if HASH_KEY.get().is_none() {
+        let mut key = Zeroizing::new([0u8; 32]);
+        rand::thread_rng().fill_bytes(&mut *key);
+        let _ = HASH_KEY.set(key);
+    }
 
-static SESSION: OnceLock<Session> = OnceLock::new();
+    match CONFIG
+        .discord
+        .anonymous_guardian_pubkey
+        .as_deref()
+        .map(str::trim)
+    {
+        Some(pubkey) if !pubkey.is_empty() => match pubkey.parse::<age::x25519::Recipient>() {
+            Ok(_) => {
+                log::info!("anonymous: guardian public key {pubkey}");
+                let _ = GUARDIAN_PUBKEY.set(pubkey.to_string());
+            }
+            Err(err) => log::error!("anonymous: invalid guardian public key: {err}"),
+        },
+        _ => log::warn!(
+            "anonymous: discord.anonymous_guardian_pubkey is not set; anonymous posting is disabled"
+        ),
+    }
 
-/// Parsed hash -> author maps for sessions that were already dumped. Cached
-/// per process so repeated reveals of old messages do not refetch the file.
-static OLD_DUMPS: LazyLock<Mutex<HashMap<String, HashMap<String, EscrowedAuthor>>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+    // A crash between claiming and sending leaves rows in `sending`.
+    let reset = tokio::task::spawn_blocking(|| -> Result<(), ServerError> {
+        let mut connection = database::get_connection()?;
+        let transaction = connection.transaction()?;
+        anonymous_db::reset_sending(&transaction)?;
+        transaction.commit()?;
+        Ok(())
+    })
+    .await;
+    match reset {
+        Ok(Ok(())) => {}
+        Ok(Err(err)) => log::error!("anonymous: failed to reset sending envelopes: {err}"),
+        Err(err) => log::error!("anonymous: reset join error: {err}"),
+    }
 
-#[derive(Debug, Serialize, Deserialize)]
-struct SessionDump {
-    #[serde(default)]
-    schema: u32,
-    session_id: String,
-    started_at: String,
-    ended_at: String,
-    authors: HashMap<String, EscrowedAuthor>,
-}
-
-fn session() -> Result<&'static Session, ServerError> {
-    SESSION
-        .get()
-        .ok_or_else(|| ServerError::Internal("anonymous session is not initialized".into()))
-}
-
-fn lock_error() -> ServerError {
-    ServerError::Internal("anonymous session lock is poisoned".into())
+    Ok(())
 }
 
 fn hash_with_key(key: &[u8], uid: u64) -> String {
@@ -85,327 +120,97 @@ fn hash_with_key(key: &[u8], uid: u64) -> String {
     out
 }
 
-/// Start a fresh in-memory session. Any `active` row left behind belongs to a
-/// process that died without a graceful shutdown, so it can never be revealed.
-pub async fn init() -> Result<(), ServerError> {
-    if SESSION.get().is_some() {
-        return Ok(());
-    }
+/// Pseudonymous hash for the record log. It is intentionally not reversible.
+pub fn hash_author(uid: u64) -> Result<String, ServerError> {
+    let key = HASH_KEY
+        .get()
+        .ok_or_else(|| ServerError::Internal("anonymous hash key is not initialized".into()))?;
+    Ok(hash_with_key(&key[..], uid))
+}
 
-    let now = Utc::now();
-    let orphans =
-        tokio::task::spawn_blocking(move || -> Result<Vec<AnonymousSession>, ServerError> {
-            let mut connection = database::get_connection()?;
-            let transaction = connection.transaction()?;
-            let orphans = anonymous_db::orphan_active_sessions(&transaction, now)?;
-            transaction.commit()?;
-            Ok(orphans)
-        })
-        .await
-        .map_err(|err| ServerError::Internal(format!("anonymous init join error: {err}")))??;
+pub fn guardian_pubkey() -> Result<&'static str, ServerError> {
+    GUARDIAN_PUBKEY
+        .get()
+        .map(|pubkey| pubkey.as_str())
+        .ok_or_else(|| ServerError::Internal("匿名 guardian 公鑰尚未設定".into()))
+}
 
-    for orphan in &orphans {
-        audit::record(
-            AuditRecord::new(
-                Category::Anonymous,
-                Actor::system("anonymous"),
-                "anonymous.session.lost",
-            )
-            .target("anonymous_session", &orphan.id)
-            .extra(serde_json::json!({ "author_count": orphan.author_count }))
-            .source("system:/anonymous/startup"),
-        );
-    }
+/// Encrypt one author UID to the guardian's public key.
+pub fn encrypt_uid(
+    uid: u64,
+    anonymous_id: i64,
+    handle: &str,
+    display_name: &str,
+) -> Result<Vec<u8>, ServerError> {
+    encrypt_uid_with(guardian_pubkey()?, uid, anonymous_id, handle, display_name)
+}
 
-    let mut key = Zeroizing::new([0u8; 32]);
-    rand::thread_rng().fill_bytes(&mut *key);
-    let session = Session {
-        id: uuid::Uuid::new_v4().to_string(),
-        started_at: Utc::now(),
-        inner: Mutex::new(SessionInner {
-            key,
-            authors: HashMap::new(),
-            state: SessionState::Active,
-        }),
+/// Same as [`encrypt_uid`] but with an explicit recipient, for tests and
+/// setup helpers.
+#[allow(deprecated)]
+pub fn encrypt_uid_with(
+    pubkey: &str,
+    uid: u64,
+    anonymous_id: i64,
+    handle: &str,
+    display_name: &str,
+) -> Result<Vec<u8>, ServerError> {
+    let recipient = pubkey
+        .parse::<age::x25519::Recipient>()
+        .map_err(|err| ServerError::Internal(format!("invalid guardian public key: {err}")))?;
+    let payload = EncryptedPayload {
+        schema: PAYLOAD_SCHEMA,
+        anonymous_id,
+        uid,
+        handle: handle.to_string(),
+        display_name: display_name.to_string(),
     };
-    let _ = SESSION.set(session);
-    Ok(())
+    let plaintext = serde_json::to_vec(&payload)?;
+
+    let encryptor =
+        age::Encryptor::with_recipients(std::iter::once(&recipient as &dyn age::Recipient))
+            .map_err(|err| ServerError::Internal(format!("age encryptor: {err}")))?;
+    let mut ciphertext = Vec::new();
+    let mut writer = encryptor
+        .wrap_output(&mut ciphertext)
+        .map_err(|err| ServerError::Internal(format!("age wrap output: {err}")))?;
+    writer.write_all(&plaintext)?;
+    writer.finish()?;
+    Ok(ciphertext)
 }
 
-/// Hash an author and remember the mapping for the lifetime of this process.
-pub fn escrow(uid: u64, handle: String, display_name: String) -> Result<String, ServerError> {
-    let session = session()?;
-    let mut inner = session.inner.lock().map_err(|_| lock_error())?;
-    if inner.state != SessionState::Active {
-        return Err(ServerError::Internal(
-            "anonymous session is shutting down".into(),
-        ));
-    }
-    let hash = hash_with_key(&inner.key[..], uid);
-    inner.authors.insert(
-        hash.clone(),
-        EscrowedAuthor {
-            uid,
-            handle,
-            display_name,
-        },
-    );
-    Ok(hash)
+/// Decrypt an envelope. Only the guardian has the matching identity.
+pub fn decrypt_uid(
+    identity: &age::x25519::Identity,
+    ciphertext: &[u8],
+) -> Result<EncryptedPayload, ServerError> {
+    let decryptor = age::Decryptor::new(ciphertext)
+        .map_err(|err| ServerError::Internal(format!("age decryptor: {err}")))?;
+    let mut reader = decryptor
+        .decrypt(std::iter::once(identity as &dyn age::Identity))
+        .map_err(|err| ServerError::Internal(format!("age decrypt: {err}")))?;
+    let mut plaintext = Vec::new();
+    reader.read_to_end(&mut plaintext)?;
+    let payload: EncryptedPayload = serde_json::from_slice(&plaintext)?;
+    Ok(payload)
 }
 
-/// Roll back a mapping when the post failed and the message was not stored.
-pub fn forget(hash: &str) {
-    if let Some(session) = SESSION.get() {
-        if let Ok(mut inner) = session.inner.lock() {
-            inner.authors.remove(hash);
-        }
-    }
+pub fn encode_ciphertext(ciphertext: &[u8]) -> String {
+    BASE64.encode(ciphertext)
 }
 
-/// Resolve a message's author through the current in-memory map, or through
-/// the JSON dump of an earlier session.
-pub async fn resolve_author(
-    http: &Http,
-    hash: &str,
-    session_id: &str,
-) -> Result<EscrowedAuthor, ServerError> {
-    let session = session()?;
-    if session_id == session.id {
-        let inner = session.inner.lock().map_err(|_| lock_error())?;
-        return inner
-            .authors
-            .get(hash)
-            .cloned()
-            .ok_or_else(|| ServerError::Internal("本工作階段的作者對照表找不到此雜湊".into()));
-    }
-
-    let authors = load_old_dump(http, session_id).await?;
-    authors
-        .get(hash)
-        .cloned()
-        .ok_or_else(|| ServerError::Internal("作者對照表找不到此雜湊".into()))
+pub fn decode_ciphertext(encoded: &str) -> Result<Vec<u8>, ServerError> {
+    BASE64
+        .decode(encoded.trim())
+        .map_err(|err| ServerError::Internal(format!("invalid envelope ciphertext: {err}")))
 }
 
-async fn load_old_dump(
-    http: &Http,
-    session_id: &str,
-) -> Result<HashMap<String, EscrowedAuthor>, ServerError> {
-    if let Some(cached) = OLD_DUMPS
-        .lock()
-        .map_err(|_| ServerError::Internal("anonymous dump cache lock is poisoned".into()))?
-        .get(session_id)
-        .cloned()
-    {
-        return Ok(cached);
-    }
-
-    let wanted = session_id.to_string();
-    let record = tokio::task::spawn_blocking(move || -> Result<AnonymousSession, ServerError> {
-        let mut connection = database::get_connection()?;
-        let transaction = connection.transaction()?;
-        let session = anonymous_db::session_by_id(&transaction, &wanted)?
-            .ok_or_else(|| ServerError::Internal("找不到匿名工作階段".into()))?;
-        transaction.commit()?;
-        Ok(session)
-    })
-    .await
-    .map_err(|err| ServerError::Internal(format!("anonymous dump lookup join error: {err}")))??;
-
-    if record.status != "dumped" {
-        return Err(ServerError::Internal(
-            "此匿名工作階段的金鑰已遺失，無法揭露作者".into(),
-        ));
-    }
-
-    let channel_id = record
-        .record_channel_id
-        .ok_or_else(|| ServerError::Internal("對照表沒有記錄頻道".into()))?;
-    let message_id = record
-        .dump_message_id
-        .ok_or_else(|| ServerError::Internal("對照表沒有訊息 ID".into()))?;
-
-    let message = ChannelId::new(channel_id as u64)
-        .message(http, MessageId::new(message_id as u64))
-        .await?;
-    let attachment = message
-        .attachments
-        .first()
-        .ok_or_else(|| ServerError::Internal("對照表訊息沒有附件".into()))?;
-    let bytes = attachment.download().await?;
-    let dump: SessionDump = serde_json::from_slice(&bytes)?;
-
-    if dump.session_id != session_id {
-        return Err(ServerError::Internal("對照表的 session ID 不符".into()));
-    }
-
-    OLD_DUMPS
-        .lock()
-        .map_err(|_| ServerError::Internal("anonymous dump cache lock is poisoned".into()))?
-        .insert(session_id.to_string(), dump.authors.clone());
-    Ok(dump.authors)
-}
-
-/// On a graceful shutdown, post this session's hash -> author map as a JSON
-/// attachment to the private record channel, then zeroize the key.
-pub async fn shutdown(http: Option<Arc<Http>>) -> Result<(), ServerError> {
-    let Some(session) = SESSION.get() else {
-        return Ok(());
-    };
-
-    let authors = {
-        let mut inner = session.inner.lock().map_err(|_| lock_error())?;
-        if inner.state != SessionState::Active {
-            return Ok(());
-        }
-        inner.state = SessionState::Draining;
-        inner.authors.clone()
-    };
-
-    if authors.is_empty() {
-        finish_session(session);
-        return Ok(());
-    }
-
-    let ended_at = Utc::now();
-    let result = dump_and_mark(session, &authors, ended_at, http).await;
-    finish_session(session);
-    result
-}
-
-fn finish_session(session: &Session) {
-    if let Ok(mut inner) = session.inner.lock() {
-        (*inner.key).zeroize();
-        inner.authors.clear();
-        inner.state = SessionState::Done;
-    }
-}
-
-async fn dump_and_mark(
-    session: &Session,
-    authors: &HashMap<String, EscrowedAuthor>,
-    ended_at: DateTime<Utc>,
-    http: Option<Arc<Http>>,
-) -> Result<(), ServerError> {
-    let Some(http) = http else {
-        mark_lost(session, ended_at).await?;
-        return Err(ServerError::Internal(
-            "Discord HTTP client is unavailable; anonymous session marked lost".into(),
-        ));
-    };
-
-    let channel = match record_channel_id().await {
-        Ok(channel) => channel,
-        Err(err) => {
-            mark_lost(session, ended_at).await?;
-            return Err(err);
-        }
-    };
-
-    let dump = SessionDump {
-        schema: 1,
-        session_id: session.id.clone(),
-        started_at: session.started_at.to_rfc3339(),
-        ended_at: ended_at.to_rfc3339(),
-        authors: authors.clone(),
-    };
-    let json = serde_json::to_vec_pretty(&dump)?;
-    let filename = format!("anonymous-session-{}.json", session.id);
-
-    let message = match ChannelId::new(channel)
-        .send_message(
-            &http,
-            CreateMessage::new()
-                .content(format!(
-                    "匿名工作階段 `{}` 已結束，共 {} 位作者。對照表見附件。",
-                    session.id,
-                    authors.len()
-                ))
-                .add_file(CreateAttachment::bytes(json, filename)),
-        )
-        .await
-    {
-        Ok(message) => message,
-        Err(err) => {
-            mark_lost(session, ended_at).await?;
-            return Err(err.into());
-        }
-    };
-
-    let dump_message_id = message.id.get() as i64;
-    let author_count = authors.len() as i64;
-    let session_id = session.id.clone();
-    let ended_at_copy = ended_at;
-    let stored = tokio::task::spawn_blocking(move || -> Result<(), ServerError> {
-        let mut connection = database::get_connection()?;
-        let transaction = connection.transaction()?;
-        anonymous_db::mark_session_dumped(
-            &transaction,
-            &session_id,
-            ended_at_copy,
-            channel as i64,
-            dump_message_id,
-            author_count,
-        )?;
-        transaction.commit()?;
-        Ok(())
-    })
-    .await
-    .map_err(|err| ServerError::Internal(format!("anonymous dump join error: {err}")))?;
-
-    match stored {
-        Ok(()) => {
-            audit::record(
-                AuditRecord::new(
-                    Category::Anonymous,
-                    Actor::system("anonymous"),
-                    "anonymous.session.dump",
-                )
-                .target("anonymous_session", &session.id)
-                .extra(serde_json::json!({
-                    "author_count": authors.len(),
-                    "dump_message_id": dump_message_id,
-                    "record_channel_id": channel,
-                }))
-                .source("system:/anonymous/shutdown"),
-            );
-            Ok(())
-        }
-        Err(err) => {
-            log::error!("failed to persist anonymous session dump metadata: {err}");
-            Err(err)
-        }
-    }
-}
-
-async fn mark_lost(session: &Session, ended_at: DateTime<Utc>) -> Result<(), ServerError> {
-    let session_id = session.id.clone();
-    tokio::task::spawn_blocking(move || -> Result<(), ServerError> {
-        let mut connection = database::get_connection()?;
-        let transaction = connection.transaction()?;
-        anonymous_db::mark_session_lost(&transaction, &session_id, ended_at)?;
-        transaction.commit()?;
-        Ok(())
-    })
-    .await
-    .map_err(|err| ServerError::Internal(format!("anonymous lost-state join error: {err}")))??;
-
-    audit::record(
-        AuditRecord::new(
-            Category::Anonymous,
-            Actor::system("anonymous"),
-            "anonymous.session.lost",
-        )
-        .target("anonymous_session", &session.id)
-        .source("system:/anonymous/shutdown"),
-    );
-    Ok(())
-}
-
-pub async fn record_channel_id() -> Result<u64, ServerError> {
+/// The private channel where A posts envelopes for the guardian.
+pub async fn envelope_channel_id() -> Result<u64, ServerError> {
     let value = tokio::task::spawn_blocking(|| -> Result<Option<String>, ServerError> {
         let mut connection = database::get_connection()?;
         let transaction = connection.transaction()?;
-        let value = Config::ChannelAnonymousRecord.get(&transaction)?;
+        let value = Config::ChannelAnonymousEnvelope.get(&transaction)?;
         transaction.commit()?;
         Ok(value)
     })
@@ -414,41 +219,174 @@ pub async fn record_channel_id() -> Result<u64, ServerError> {
 
     value
         .and_then(|value| value.trim().parse::<u64>().ok())
-        .ok_or_else(|| ServerError::Internal("匿名記錄頻道尚未設定".into()))
+        .ok_or_else(|| ServerError::Internal("匿名信封頻道尚未設定".into()))
 }
 
-/// Insert a row for this message. The caller supplies everything except the
-/// anonymous number, which is returned.
-pub fn new_message(
-    session_id: &str,
-    author_hash: String,
-    content: String,
-    image_url: Option<String>,
-    guild_id: i64,
-    public_channel_id: i64,
-    record_channel_id: i64,
-) -> AnonymousMessage {
-    AnonymousMessage {
-        id: 0,
-        session_id: session_id.to_string(),
-        author_hash,
-        content,
-        image_url,
-        guild_id,
-        public_channel_id,
-        public_message_id: None,
-        record_channel_id: Some(record_channel_id),
-        record_message_id: None,
-        created_at: Utc::now(),
-        revealed_at: None,
-        revealed_by: None,
+async fn send_envelope(http: &Http, message: &AnonymousMessage) -> Result<i64, ServerError> {
+    let channel = envelope_channel_id().await?;
+    let public_message_id = message
+        .public_message_id
+        .ok_or_else(|| ServerError::Internal("匿名訊息尚未發佈".into()))?;
+    let ciphertext = message
+        .guardian_ciphertext
+        .as_deref()
+        .ok_or_else(|| ServerError::Internal("匿名訊息缺少 guardian 密文".into()))?;
+
+    let envelope = Envelope {
+        schema: ENVELOPE_SCHEMA,
+        anonymous_id: message.id,
+        public_message_id,
+        guild_id: message.guild_id,
+        public_channel_id: message.public_channel_id,
+        content: message.content.clone(),
+        image_url: message.image_url.clone(),
+        author_hash: message.author_hash.clone(),
+        ciphertext: encode_ciphertext(ciphertext),
+        created_at: message.created_at.to_rfc3339(),
+    };
+    let json = serde_json::to_vec_pretty(&envelope)?;
+    let filename = format!("anonymous-envelope-{}.json", message.id);
+
+    let sent = ChannelId::new(channel)
+        .send_message(
+            http,
+            CreateMessage::new()
+                .content(format!("匿名信封 #{}", message.id))
+                .add_file(CreateAttachment::bytes(json, filename))
+                .allowed_mentions(CreateAllowedMentions::default()),
+        )
+        .await?;
+    Ok(sent.id.get() as i64)
+}
+
+/// Claim one pending envelope and send it. Safe to call from the modal and
+/// from the retry loop concurrently: only the claim winner sends.
+pub async fn dispatch(http: &Http, id: i64) -> Result<(), ServerError> {
+    if !claim(id).await? {
+        return Ok(());
+    }
+    let Some(message) = load(id).await? else {
+        return Ok(());
+    };
+    if message.public_message_id.is_none() || message.guardian_ciphertext.is_none() {
+        mark_pending(id).await?;
+        return Ok(());
+    }
+
+    match send_envelope(http, &message).await {
+        Ok(envelope_id) => {
+            mark_sent(id, envelope_id).await?;
+            audit::record(
+                AuditRecord::new(
+                    Category::Anonymous,
+                    Actor::system("anonymous"),
+                    "anonymous.envelope.sent",
+                )
+                .target("anonymous_message", id)
+                .extra(serde_json::json!({ "envelope_message_id": envelope_id }))
+                .source("discord:/anonymous"),
+            );
+            Ok(())
+        }
+        Err(err) => {
+            mark_pending(id).await?;
+            audit::record(
+                AuditRecord::new(
+                    Category::Anonymous,
+                    Actor::system("anonymous"),
+                    "anonymous.envelope.failed",
+                )
+                .target("anonymous_message", id)
+                .extra(serde_json::json!({ "error": err.to_string() }))
+                .source("discord:/anonymous"),
+            );
+            Err(err)
+        }
     }
 }
 
-/// Read the current session ID, used when constructing a message row.
-pub fn session_id() -> Result<&'static str, ServerError> {
-    let session = session()?;
-    Ok(&session.id)
+/// Periodically retry envelopes that could not be sent at submission time.
+pub async fn retry_loop() {
+    loop {
+        let Some(http) = crate::discord::http() else {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            continue;
+        };
+        let ids = match pending_ids().await {
+            Ok(ids) => ids,
+            Err(err) => {
+                log::error!("anonymous retry: failed to list pending envelopes: {err}");
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                continue;
+            }
+        };
+        for id in ids {
+            if let Err(err) = dispatch(&http, id).await {
+                log::error!("anonymous envelope dispatch failed for #{id}: {err}");
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(60)).await;
+    }
+}
+
+async fn claim(id: i64) -> Result<bool, ServerError> {
+    tokio::task::spawn_blocking(move || -> Result<bool, ServerError> {
+        let mut connection = database::get_connection()?;
+        let transaction = connection.transaction()?;
+        let claimed = anonymous_db::claim_pending(&transaction, id, Utc::now())?;
+        transaction.commit()?;
+        Ok(claimed)
+    })
+    .await
+    .map_err(|err| ServerError::Internal(format!("anonymous claim join error: {err}")))?
+}
+
+async fn load(id: i64) -> Result<Option<AnonymousMessage>, ServerError> {
+    tokio::task::spawn_blocking(move || -> Result<Option<AnonymousMessage>, ServerError> {
+        let mut connection = database::get_connection()?;
+        let transaction = connection.transaction()?;
+        let message = anonymous_db::by_id(&transaction, id)?;
+        transaction.commit()?;
+        Ok(message)
+    })
+    .await
+    .map_err(|err| ServerError::Internal(format!("anonymous load join error: {err}")))?
+}
+
+async fn mark_sent(id: i64, envelope_id: i64) -> Result<(), ServerError> {
+    tokio::task::spawn_blocking(move || -> Result<(), ServerError> {
+        let mut connection = database::get_connection()?;
+        let transaction = connection.transaction()?;
+        anonymous_db::mark_sent(&transaction, id, envelope_id, Utc::now())?;
+        transaction.commit()?;
+        Ok(())
+    })
+    .await
+    .map_err(|err| ServerError::Internal(format!("anonymous mark-sent join error: {err}")))?
+}
+
+async fn mark_pending(id: i64) -> Result<(), ServerError> {
+    tokio::task::spawn_blocking(move || -> Result<(), ServerError> {
+        let mut connection = database::get_connection()?;
+        let transaction = connection.transaction()?;
+        anonymous_db::mark_pending(&transaction, id)?;
+        transaction.commit()?;
+        Ok(())
+    })
+    .await
+    .map_err(|err| ServerError::Internal(format!("anonymous mark-pending join error: {err}")))?
+}
+
+async fn pending_ids() -> Result<Vec<i64>, ServerError> {
+    tokio::task::spawn_blocking(|| -> Result<Vec<i64>, ServerError> {
+        let mut connection = database::get_connection()?;
+        let transaction = connection.transaction()?;
+        let ids = anonymous_db::pending_ids(&transaction)?;
+        transaction.commit()?;
+        Ok(ids)
+    })
+    .await
+    .map_err(|err| ServerError::Internal(format!("anonymous pending join error: {err}")))?
 }
 
 #[cfg(test)]
@@ -469,26 +407,39 @@ mod tests {
     }
 
     #[test]
-    fn dump_roundtrips() {
-        let mut authors = HashMap::new();
-        authors.insert(
-            "abc".to_string(),
-            EscrowedAuthor {
-                uid: 42,
-                handle: "oreki".to_string(),
-                display_name: "惡靈".to_string(),
-            },
-        );
-        let dump = SessionDump {
-            schema: 1,
-            session_id: "session".to_string(),
-            started_at: "2026-01-01T00:00:00Z".to_string(),
-            ended_at: "2026-01-02T00:00:00Z".to_string(),
-            authors,
+    fn age_roundtrip_binds_the_anonymous_id() {
+        #[allow(deprecated)]
+        let identity = age::x25519::Identity::generate();
+        let public = identity.to_public().to_string();
+        let ciphertext = encrypt_uid_with(&public, 42, 7, "oreki", "惡靈").expect("encrypt");
+        let payload = decrypt_uid(&identity, &ciphertext).expect("decrypt");
+        assert_eq!(payload.schema, PAYLOAD_SCHEMA);
+        assert_eq!(payload.anonymous_id, 7);
+        assert_eq!(payload.uid, 42);
+        assert_eq!(payload.handle, "oreki");
+        assert_eq!(payload.display_name, "惡靈");
+    }
+
+    #[test]
+    fn envelope_roundtrips() {
+        let envelope = Envelope {
+            schema: ENVELOPE_SCHEMA,
+            anonymous_id: 7,
+            public_message_id: 100,
+            guild_id: 1,
+            public_channel_id: 2,
+            content: "hello".into(),
+            image_url: None,
+            author_hash: "hash".into(),
+            ciphertext: encode_ciphertext(b"ciphertext"),
+            created_at: "2026-01-01T00:00:00Z".into(),
         };
-        let bytes = serde_json::to_vec(&dump).unwrap();
-        let parsed: SessionDump = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(parsed.authors.get("abc").unwrap().uid, 42);
-        assert_eq!(parsed.authors.len(), 1);
+        let json = serde_json::to_vec(&envelope).unwrap();
+        let parsed: Envelope = serde_json::from_slice(&json).unwrap();
+        assert_eq!(parsed.anonymous_id, 7);
+        assert_eq!(
+            decode_ciphertext(&parsed.ciphertext).unwrap(),
+            b"ciphertext"
+        );
     }
 }

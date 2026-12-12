@@ -9,6 +9,8 @@ async fn main() -> Result<(), ServerError> {
     let _audit_task = tokio::spawn(mercury_land::audit::prune_loop());
     mercury_land::database::init()?;
     mercury_land::anonymous::init().await?;
+    // Retries guardian envelopes that could not be sent at submission time.
+    tokio::spawn(mercury_land::anonymous::retry_loop());
 
     println!("======== server starting! ========");
 
@@ -59,20 +61,9 @@ async fn main() -> Result<(), ServerError> {
         }
     }
 
-    // The anonymous escrow key only lives in memory, so a graceful shutdown
-    // must publish this session's hash -> author map to the record channel.
-    // Docker's default stop timeout is 10s; leave a little headroom.
-    match tokio::time::timeout(
-        std::time::Duration::from_secs(8),
-        mercury_land::anonymous::shutdown(mercury_land::discord::http()),
-    )
-    .await
-    {
-        Ok(Ok(())) => {}
-        Ok(Err(err)) => log::error!("anonymous session dump failed: {err}"),
-        Err(_) => log::error!("anonymous session dump timed out"),
-    }
-
+    // The anonymous UID is encrypted per message to the guardian's public
+    // key, so a shutdown has nothing to flush. SIGTERM is still handled so
+    // the container can stop without waiting for Docker's SIGKILL.
     println!("======== server stopped! ========");
     Ok(())
 }
