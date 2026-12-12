@@ -5,5 +5,6 @@ mod config;
 pub mod database;
 pub mod discord;
 pub mod error;
+pub mod guardian;
 pub mod webpage;
 pub mod youtube;
