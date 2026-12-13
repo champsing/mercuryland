@@ -12,6 +12,11 @@ import {
 } from "vuestic-ui";
 import api from "@composables/axios";
 import { formatDate, parseDate } from "@/composables/utils";
+import {
+    fetchVodMetadata,
+    normalizeVideoLink,
+    secondsToTimeDate,
+} from "@composables/vodMetadata";
 import { Robot as FaRobot } from "@vicons/fa";
 import { useAuthState } from "@/composables/authState";
 
@@ -27,6 +32,7 @@ const authState = useAuthState();
 
 const showAddVodModal = ref(false);
 const isSavingVod = ref(false);
+const isFetchingMetadata = ref(false);
 const addVodError = ref<string | null>(null);
 const addVodSuccess = ref<string | null>(null);
 const addVodForm = reactive({
@@ -123,53 +129,33 @@ const handleCreateVodTag = (tag: string) => {
 };
 
 const handleLinkRobotClick = async () => {
-    if (!addVodForm.link.trim()) {
+    if (!normalizeVideoLink(addVodForm.link)) {
         addVodError.value = "請先輸入 YouTube 連結代碼";
         return;
     }
 
     try {
+        isFetchingMetadata.value = true;
         addVodError.value = null;
-        const response = await api.post(`/api/video/metadata`, {
-            url: addVodForm.link.trim(),
-        });
+        const metadata = await fetchVodMetadata(addVodForm.link);
 
-        const metadata = response.data;
+        // Keep only the bare code so the stored link stays consistent even
+        // when a full URL was pasted.
+        addVodForm.link = metadata.link;
 
-        // Auto-fill title if available
         if (metadata.title) {
             addVodForm.title = metadata.title;
         }
 
-        // Auto-fill date if available
         if (metadata.date) {
-            // Parse the ISO date string to Date object
             const uploadDate = new Date(metadata.date);
             if (!isNaN(uploadDate.getTime())) {
                 addVodForm.date = uploadDate;
             }
         }
 
-        // Auto-fill duration if available
-        if (metadata.duration) {
-            // Parse duration string (e.g., "3:34" or "1:23:45") to Date object for time input
-            const durationParts = metadata.duration.split(":").map(Number);
-            const durationDate = new Date();
-            durationDate.setHours(0, 0, 0, 0); // Reset to start of day
-
-            if (durationParts.length === 2) {
-                // MM:SS format
-                durationDate.setMinutes(durationParts[0], durationParts[1]);
-            } else if (durationParts.length === 3) {
-                // HH:MM:SS format
-                durationDate.setHours(
-                    durationParts[0],
-                    durationParts[1],
-                    durationParts[2],
-                );
-            }
-
-            addVodDuration.value = durationDate;
+        if (metadata.durationSeconds != null) {
+            addVodDuration.value = secondsToTimeDate(metadata.durationSeconds);
         }
 
         addVodSuccess.value = "成功獲取影片資訊";
@@ -179,6 +165,8 @@ const handleLinkRobotClick = async () => {
     } catch (error) {
         console.error("Failed to fetch video metadata", error);
         addVodError.value = "無法獲取影片資訊，請檢查連結代碼是否正確";
+    } finally {
+        isFetchingMetadata.value = false;
     }
 };
 
@@ -231,7 +219,7 @@ const saveVod = async () => {
     const payload = {
         token,
         date: formatDate(addVodForm.date),
-        link: addVodForm.link.trim(),
+        link: normalizeVideoLink(addVodForm.link),
         title: addVodForm.title.trim(),
         duration,
         tags,
@@ -283,6 +271,8 @@ defineExpose({ open: openAddVodModal });
                     preset="secondary"
                     color="info"
                     aria-label="使用機器人填入連結"
+                    :loading="isFetchingMetadata"
+                    :disabled="isSavingVod"
                     @click="handleLinkRobotClick"
                 >
                     <VaIcon>
