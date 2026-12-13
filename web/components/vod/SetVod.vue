@@ -4,14 +4,22 @@ import {
     VaButton,
     VaChip,
     VaDateInput,
+    VaIcon,
     VaInput,
     VaModal,
     VaSelect,
     VaTimeInput,
 } from "vuestic-ui";
+import { isAxiosError } from "axios";
 import api from "@composables/axios";
 import { formatDate, parseDate } from "@/composables/utils";
+import {
+    fetchVodMetadata,
+    normalizeVideoLink,
+    secondsToTimeDate,
+} from "@composables/vodMetadata";
 import { VodItem } from "@/composables/vod";
+import { Robot as FaRobot } from "@vicons/fa";
 import { useAuthState } from "@/composables/authState";
 
 const props = defineProps<{
@@ -39,6 +47,7 @@ const editVodCustomTags = ref<string[]>([]);
 const editVodError = ref<string | null>(null);
 const editVodSuccess = ref<string | null>(null);
 const isSavingVod = ref(false);
+const isFetchingMetadata = ref(false);
 const isDeletingVod = ref(false);
 const deleteVodError = ref<string | null>(null);
 
@@ -76,6 +85,7 @@ const resetEditVodForm = () => {
     showDeleteConfirmModal.value = false;
     deleteVodError.value = null;
     isDeletingVod.value = false;
+    isFetchingMetadata.value = false;
 };
 
 const searchTagsByPrefix = (search: string, option: unknown) => {
@@ -172,6 +182,48 @@ const formatDuration = (value: Date) => {
     return `${hours}:${minutes}:${seconds}`;
 };
 
+const handleLinkRobotClick = async () => {
+    if (!normalizeVideoLink(editVodForm.link)) {
+        editVodError.value = "請先輸入 YouTube 連結代碼";
+        return;
+    }
+
+    try {
+        isFetchingMetadata.value = true;
+        editVodError.value = null;
+        const metadata = await fetchVodMetadata(editVodForm.link);
+
+        // The stored code can be stale (re-uploads, wrong paste); replace it
+        // with the code the metadata actually came from.
+        editVodForm.link = metadata.link;
+
+        if (metadata.title) {
+            editVodForm.title = metadata.title;
+        }
+
+        if (metadata.date) {
+            const uploadDate = new Date(metadata.date);
+            if (!isNaN(uploadDate.getTime())) {
+                editVodForm.date = uploadDate;
+            }
+        }
+
+        if (metadata.durationSeconds != null) {
+            editVodDuration.value = secondsToTimeDate(metadata.durationSeconds);
+        }
+
+        editVodSuccess.value = "成功重新獲取影片資訊";
+        setTimeout(() => {
+            editVodSuccess.value = null;
+        }, 3000);
+    } catch (error) {
+        console.error("Failed to fetch video metadata", error);
+        editVodError.value = "無法獲取影片資訊，請檢查連結代碼是否正確";
+    } finally {
+        isFetchingMetadata.value = false;
+    }
+};
+
 const saveVod = async () => {
     if (isSavingVod.value || !authState.isAuthenticated) {
         return;
@@ -183,8 +235,11 @@ const saveVod = async () => {
         return;
     }
 
+    const link = normalizeVideoLink(editVodForm.link);
+
     if (
         !editVodForm.date ||
+        !link ||
         !editVodForm.title.trim() ||
         !editVodDuration.value
     ) {
@@ -204,6 +259,7 @@ const saveVod = async () => {
         token,
         id: editVodForm.id,
         date: formatDate(editVodForm.date),
+        link,
         title: editVodForm.title.trim(),
         tags,
         duration: formatDuration(editVodDuration.value),
@@ -220,7 +276,10 @@ const saveVod = async () => {
         }, 600);
     } catch (error) {
         console.error("Failed to update VOD", error);
-        editVodError.value = "更新失敗，請稍後再試";
+        editVodError.value =
+            isAxiosError(error) && error.response?.status === 409
+                ? "此影片代碼已被其他直播紀錄使用"
+                : "更新失敗，請稍後再試";
     } finally {
         isSavingVod.value = false;
     }
@@ -282,13 +341,28 @@ defineExpose({
     >
         <div class="flex flex-col gap-4 p-3 sm:p-4 w-full min-w-0">
             <div class="text-lg font-semibold text-zinc-200">編輯直播紀錄</div>
-            <VaInput
-                v-model="editVodForm.link"
-                label="YouTube 連結代碼"
-                color="info"
-                readonly
-                input-class="cursor-not-allowed text-gray-400 bg-gray-700/60"
-            />
+            <div class="flex items-end gap-2">
+                <VaInput
+                    v-model="editVodForm.link"
+                    label="YouTube 連結代碼"
+                    placeholder="例如：mCW9..."
+                    color="info"
+                    class="flex-1"
+                    required
+                />
+                <VaButton
+                    preset="secondary"
+                    color="info"
+                    aria-label="使用機器人重新獲取影片資訊"
+                    :loading="isFetchingMetadata"
+                    :disabled="isSavingVod"
+                    @click="handleLinkRobotClick"
+                >
+                    <VaIcon>
+                        <FaRobot />
+                    </VaIcon>
+                </VaButton>
+            </div>
             <VaDateInput
                 v-model="editVodForm.date"
                 label="日期"

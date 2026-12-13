@@ -151,6 +151,7 @@ impl Video {
         let (query, values) = Query::update()
             .table(VideoIden::Table)
             .values([
+                (VideoIden::Link, self.link.clone().into()),
                 (
                     VideoIden::Date,
                     self.date.format("%Y-%m-%d").to_string().into(),
@@ -270,6 +271,39 @@ mod tests {
         let tran = conn.transaction()?;
         let all = Video::all(&tran)?;
         assert_eq!(all.len(), 1);
+        tran.finish()?;
+
+        Ok(())
+    }
+
+    #[test]
+    fn update_can_rename_link() -> Result<(), ServerError> {
+        let mut conn = setup_conn()?;
+        let mut video = Video {
+            id: 0,
+            date: NaiveDate::from_ymd_opt(2020, 3, 8).expect("valid date"),
+            link: "old_code".into(),
+            title: "Title".into(),
+            tags: vec![],
+            duration: "00:10:00".into(),
+        };
+
+        let tran = conn.transaction()?;
+        video.insert(&tran)?;
+        tran.commit()?;
+
+        // Correcting a stale video code must persist, because the metadata
+        // refetch depends on the stored code being the one that was fetched.
+        let tran = conn.transaction()?;
+        let mut fetched = Video::by_id(video.id, &tran)?.expect("video");
+        fetched.link = "new_code".into();
+        assert_eq!(fetched.update(&tran)?, 1);
+        tran.commit()?;
+
+        let tran = conn.transaction()?;
+        assert!(Video::by_link("old_code", &tran)?.is_none());
+        let renamed = Video::by_link("new_code", &tran)?.expect("video");
+        assert_eq!(renamed.id, video.id);
         tran.finish()?;
 
         Ok(())

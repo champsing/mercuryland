@@ -583,7 +583,7 @@ watch(
                                         v-if="row.profile"
                                         :src="row.profile.avatarUrl"
                                         alt=""
-                                        class="h-5 w-5 shrink-0 rounded-full bg-zinc-700 object-cover"
+                                        class="h-7 w-7 shrink-0 rounded-full bg-zinc-700 object-cover"
                                         loading="lazy"
                                         referrerpolicy="no-referrer"
                                     />
@@ -713,7 +713,7 @@ watch(
                             <img
                                 :src="selectedProfile.avatarUrl"
                                 alt=""
-                                class="h-6 w-6 rounded-full bg-zinc-700 object-cover"
+                                class="h-8 w-8 rounded-full bg-zinc-700 object-cover"
                                 loading="lazy"
                                 referrerpolicy="no-referrer"
                             />
