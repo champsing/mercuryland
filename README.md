@@ -875,7 +875,12 @@ JWT 簽署金鑰在每次啟動時隨機產生，重啟後所有既有 token 立
     npx vue-tsc --noEmit
     ```
 
-3. 若變更涉及版本號，**同步更新** `Cargo.toml` 與 `package.json`（CI 會檢查一致性）。
+3. 版本號規則：**只有動到後端才需要 bump**。前端每次 push `main` 都會由 `publish.yml` 部署到 Cloudflare Pages，版號是建置時間戳流水號（`<package version>-<YYYYMMDD>+<unix>`），所以純前端改動不動 App 版號——連 patch 都不算。需要 bump 時四處同步：`Cargo.toml`、`package.json`、`Cargo.lock`、`package-lock.json`（CI 只檢查前兩者一致）。級距：
+   - 同一模組內（不管改多少）→ patch
+   - 跨模組，但 Rust 檔少於 5 個 → patch
+   - 跨模組，且 Rust 檔 5 個以上 → minor
+   - 跨模組大型重構／架構級重構 → major（少見）
+   - 「模組」以功能為單位（VOD、稽核、金幣、轉盤、排行榜、Penalty、設定）：`web/components/<x>` + composables 加上 `src/webpage/<x>`、`src/database/<x>`；前後端一起改同一個功能仍算同一個模組。
 4. 發起 Pull Request 至 `main`，CI 會執行 `check.yml`。
 
 ---
