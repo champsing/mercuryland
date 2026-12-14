@@ -6,6 +6,25 @@ use sea_query_rusqlite::RusqliteBinder;
 use serde::{Deserialize, Serialize};
 use serde_json::{from_str, to_string};
 
+/// SQLite's extended result code for a UNIQUE-constraint violation.
+const SQLITE_CONSTRAINT_UNIQUE: i32 = 2067;
+
+/// Turns a UNIQUE violation on the `video_i0` index (`video.link`) into a
+/// typed conflict, so callers do not have to pre-check with a SELECT.
+///
+/// Every other rusqlite failure keeps propagating as `ServerError::Rusqlite`.
+fn map_link_conflict(error: rusqlite::Error, link: &str) -> ServerError {
+    if let rusqlite::Error::SqliteFailure(code, _) = &error {
+        if code.code == rusqlite::ErrorCode::ConstraintViolation
+            && code.extended_code == SQLITE_CONSTRAINT_UNIQUE
+        {
+            return ServerError::Conflict(format!("video link already exists: {link}"));
+        }
+    }
+
+    ServerError::Rusqlite(error)
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[enum_def]
 pub struct Video {
@@ -63,7 +82,9 @@ impl Video {
             ])?
             .build_rusqlite(SqliteQueryBuilder);
 
-        transaction.execute(&query, &*values.as_params())?;
+        transaction
+            .execute(&query, &*values.as_params())
+            .map_err(|err| map_link_conflict(err, &self.link))?;
 
         self.id = transaction.last_insert_rowid();
 
@@ -91,6 +112,11 @@ impl Video {
         Ok(videos)
     }
 
+    /// Looks a video up by its YouTube code.
+    ///
+    /// The web handlers no longer pre-check with this (the unique index raises
+    /// a typed conflict), so outside tests it is currently unused.
+    #[allow(dead_code)]
     pub fn by_link(link: &str, transaction: &Transaction) -> Result<Option<Self>, ServerError> {
         let (query, values) = Query::select()
             .columns([
@@ -162,7 +188,9 @@ impl Video {
             ])
             .and_where(Expr::col(VideoIden::Id).eq(self.id))
             .build_rusqlite(SqliteQueryBuilder);
-        let affected = transaction.execute(&query, &*values.as_params())?;
+        let affected = transaction
+            .execute(&query, &*values.as_params())
+            .map_err(|err| map_link_conflict(err, &self.link))?;
         Ok(affected as usize)
     }
 }
@@ -326,9 +354,13 @@ mod tests {
         let mut first = video("dup");
         first.insert(&tran)?;
 
-        // A duplicate link must fail without poisoning the batch transaction.
+        // A duplicate link must fail as a typed conflict without poisoning the
+        // batch transaction.
         let mut duplicate = video("dup");
-        assert!(duplicate.insert(&tran).is_err());
+        assert!(matches!(
+            duplicate.insert(&tran),
+            Err(ServerError::Conflict(_))
+        ));
 
         let mut third = video("unique");
         third.insert(&tran)?;
@@ -337,6 +369,47 @@ mod tests {
         let tran = conn.transaction()?;
         let count: i64 = tran.query_row("SELECT COUNT(*) FROM video", [], |row| row.get(0))?;
         assert_eq!(count, 2);
+        tran.finish()?;
+
+        Ok(())
+    }
+
+    #[test]
+    fn update_onto_an_existing_link_conflicts_and_commits_nothing() -> Result<(), ServerError> {
+        let mut conn = setup_conn()?;
+
+        let video = |link: &str| Video {
+            id: 0,
+            date: NaiveDate::from_ymd_opt(2020, 3, 8).expect("valid date"),
+            link: link.into(),
+            title: link.into(),
+            tags: vec![],
+            duration: "00:00:00".into(),
+        };
+
+        let mut first = video("taken");
+        let mut second = video("free");
+        let tran = conn.transaction()?;
+        first.insert(&tran)?;
+        second.insert(&tran)?;
+        tran.commit()?;
+
+        let tran = conn.transaction()?;
+        let mut fetched = Video::by_id(second.id, &tran)?.expect("video");
+        fetched.link = first.link.clone();
+        assert!(matches!(
+            fetched.update(&tran),
+            Err(ServerError::Conflict(_))
+        ));
+        // The failed UPDATE did not poison the transaction; committing it must
+        // still leave both rows on their original links.
+        tran.commit()?;
+
+        let tran = conn.transaction()?;
+        let first_after = Video::by_id(first.id, &tran)?.expect("video");
+        let second_after = Video::by_id(second.id, &tran)?.expect("video");
+        assert_eq!(first_after.link, "taken");
+        assert_eq!(second_after.link, "free");
         tran.finish()?;
 
         Ok(())
