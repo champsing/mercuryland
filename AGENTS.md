@@ -61,12 +61,12 @@ Source layout:
 - **UI text, Discord commands/responses, and (historically) docs are Traditional Chinese.** Match that language when writing user-facing strings.
 - **Version sync is mandatory**: `Cargo.toml` and `package.json` must carry the same version; CI (`check.yml`) fails otherwise. Bump both together.
 - **The app version follows the backend, not the frontend.** The frontend deploys to Cloudflare Pages on every push to `main` (`publish.yml`) and stamps its own build id (`<package version>-<YYYYMMDD>+<unix>`), so a frontend-only change never bumps the app version — not even a patch. `build.yml` only rebuilds the Docker image when the `Cargo.toml` version line changes, so a backend change needs a bump to actually ship.
-  - same module, any size → **patch**
-  - cross-module, fewer than 5 Rust files touched → **patch**
-  - cross-module, 5 or more Rust files touched → **minor**
-  - cross-module large refactor / architecture-level change → **major** (rare)
-  - "Module" means one feature (VOD, audit, coin, wheel, leaderboard, penalty, settings): its `web/components/<x>` + composables plus `src/webpage/<x>` and `src/database/<x>`. Changing both halves of the same feature is still one module.
-  - Bump all four files: `Cargo.toml`, `package.json`, `Cargo.lock` (`[[package]] mercury_land`), `package-lock.json` (two spots). CI only compares the first two, but leaving the others behind is sloppy.
+    - same module, any size → **patch**
+    - cross-module, fewer than 5 Rust files touched → **patch**
+    - cross-module, 5 or more Rust files touched → **minor**
+    - cross-module large refactor / architecture-level change → **major** (rare)
+    - "Module" means one feature (VOD, audit, coin, wheel, leaderboard, penalty, settings): its `web/components/<x>` + composables plus `src/webpage/<x>` and `src/database/<x>`. Changing both halves of the same feature is still one module.
+    - Bump all four files: `Cargo.toml`, `package.json`, `Cargo.lock` (`[[package]] mercury_land`), `package-lock.json` (two spots). CI only compares the first two, but leaving the others behind is sloppy.
 - Formatting: `cargo fmt` (Rust), Prettier with `tabWidth: 4` (Vue/TS/CSS). No prettier/lint config beyond that.
 - Vue components use `<script setup>` + TypeScript; composables live in `web/composables/` as `*.ts` with a colocated `*.test.ts`.
 - Frontend path aliases (defined in both `vite.config.ts` and `vitest.config.ts`): `@` → `./web`, `@assets` → `./web/assets`, `@styles` → `./styles`, `@components` → `./web/components`, `@composables` → `./web/composables`. Keep both configs in sync.
