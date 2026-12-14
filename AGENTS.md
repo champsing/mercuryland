@@ -40,7 +40,7 @@ Run backend and frontend in two terminals during local dev; the frontend auto-ta
 
 ## Architecture
 
-Single tokio binary (`src/main.rs`) runs three restarted tasks plus a detached daily audit-prune task; on error each restarted task logs and retries after 60s; Ctrl+C triggers graceful shutdown:
+Single tokio binary (`src/main.rs`) runs three restarted tasks plus a detached daily audit-maintenance task; on error each restarted task logs and retries after 60s; Ctrl+C triggers graceful shutdown:
 
 1. **`webpage::run`** — actix-web API on :8080, 26 routes under `/api`, CORS allowlist `localhost:5173` + `mercuryland.pp.ua`.
 2. **`discord::run`** — poise/serenity bot, slash commands (all Traditional Chinese).
@@ -53,7 +53,7 @@ Source layout:
 - `src/coin/` — Mercury Coin rules and chat-command handling.
 - `src/discord/`, `src/youtube/` — bot and live-chat listener.
 - `src/config.rs`, `src/error.rs`, `src/lib.rs` — config, error type, module root.
-- `src/audit.rs` — thread-safe JSONL audit writer; one daily file per category under `AUDIT_LOG_DIR` (default `logs`). Per-category retention is enforced in-process by `prune_loop` (at startup and every 24h): `auth` 3 months, `coin`/`wheel` 6 months, all others forever; both `.log` and `.log.gz` are pruned and read. The read-only viewer API (`GET /api/audit/list`) is admin-only, takes an inclusive `from`/`to` range (max 366 days; legacy `date` still accepted), and reads `AUDIT_LOG_DIR`.
+- `src/audit.rs` — thread-safe JSONL audit writer; one daily file per category under `AUDIT_LOG_DIR` (default `logs`). An in-process daily task (`maintenance_loop`, at startup and every 24h) first releases every open per-category handle whose date is not today, so a pruned or externally renamed file's inode is not pinned; it then compresses every closed day's `*.log` into a `*.log.gz` sibling (never today's file — it is still being appended to; written to `*.log.gz.tmp` and renamed into place, with the original removed only after the rename) before pruning expired files. Retention: `auth` 3 months, `coin`/`wheel` 6 months, all others forever; both `.log` and `.log.gz` are pruned and read. The read-only viewer API (`GET /api/audit/list`) is admin-only, takes an inclusive `from`/`to` range (max 366 days; legacy `date` still accepted), and reads `AUDIT_LOG_DIR`.
 - `web/` — SPA: `router.ts` (11 page routes, a `/setting` → `/settings` backward-compatible redirect, and a catch-all 404 page; `/settings/audit` is an admin-only audit viewer reached from the settings page and not in the main nav), `components/` (per-feature folders), `composables/`, `assets/data/` (static JSON).
 
 ## Conventions
@@ -92,7 +92,7 @@ Source layout:
 - **Penalty IDs are gap-free, and therefore shift on every delete**: `Penalty::delete` compacts the ids of all later rows, and migration 013 renumbered legacy gaps. Don't add an `AUTOINCREMENT` sequence to `penalty.id`; it would reintroduce gaps. Clients must not cache a penalty id across mutations — reload the list after a delete/update (the admin edit button is disabled while the list is stale). A single detail fetch before editing narrows the window further.
 - **`/api/penalty/list` is paginated** (`?limit=&offset=`, page size capped at 1000) and returns `X-Total-Count`; every row carries the full `detail`/`history`, so the list can drive the read-only detail modal without a second request. The frontend loads every page in the background at 500 rows per request.
 - **`data/`** holds runtime state and secrets (`sqlite.db`, `config.json`, `youtube.secret`). Never commit secrets.
-- **`logs/`** holds host-local audit JSONL, written by `src/audit.rs` under `AUDIT_LOG_DIR` (default `logs`). It is not part of `data/sqlite.db` backups. Retention is enforced by the app per category (`auth` 3 months, `coin`/`wheel` 6 months, others forever); the host backup script must not delete audit files (gzip is fine).
+- **`logs/`** holds host-local audit JSONL, written by `src/audit.rs` under `AUDIT_LOG_DIR` (default `logs`). It is not part of `data/sqlite.db` backups. The app's daily maintenance task releases stale open handles, compresses every closed day (`*.log` → `*.log.gz`, never today's file, temp file + rename, original removed only after the rename), then enforces retention per category (`auth` 3 months, `coin`/`wheel` 6 months, others forever); the host backup script must not delete audit files (gzip is fine).
 - **`.env`** (gitignored) supplies `DISCORD_TOKEN` and `YOUTUBE_TOKEN` (YouTube OAuth client-secret JSON for Device Flow). It is loaded by `cargo dev` (the `dotenv -e .env -- run` alias in `.cargo/config.toml`, backed by `cargo-dotenv`); plain `cargo run` does not read it.
 - **Images** are stored in SQLite as BLOBs keyed by UUIDv5 (content-hash-derived) filenames.
 - **CORS / API origin** is fixed in two places: the backend allowlist and `BASE_URL` in `web/composables/utils.ts` (switches between `127.0.0.1:8080` dev and `api.mercuryland.pp.ua` prod).

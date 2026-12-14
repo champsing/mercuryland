@@ -6,6 +6,8 @@
 //! global [`record`] entry point logs and swallows errors.
 
 use chrono::{DateTime, FixedOffset, Months, NaiveDate, SecondsFormat, Utc};
+use flate2::Compression;
+use flate2::write::GzEncoder;
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -384,6 +386,20 @@ impl AuditWriter {
 
         Ok(())
     }
+
+    /// Drop every open category handle whose stored date is not `today`.
+    ///
+    /// A handle to a past day pins that file's inode: pruning it would not free
+    /// the disk space until the category is written to again, and an external
+    /// rename would leave the writer appending to an unlinked inode. Releasing
+    /// stale handles is safe because the writer reopens the file whenever the
+    /// date changes anyway.
+    pub fn release_stale(&self, today: NaiveDate) -> usize {
+        let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
+        let before = state.open.len();
+        state.open.retain(|_, (date, _)| *date == today);
+        before - state.open.len()
+    }
 }
 
 #[derive(Serialize)]
@@ -484,6 +500,99 @@ pub fn prune(dir: &Path, today: NaiveDate) -> io::Result<usize> {
     Ok(removed)
 }
 
+/// Compress every closed daily audit file in `dir` into its `.log.gz` sibling,
+/// returning how many files were compressed.
+///
+/// Only plain `{category}-YYYY-MM-DD.log` files whose date is strictly before
+/// `today` are considered. **This must only ever run for dates strictly before
+/// today**: today's file is still being appended to and must never be touched.
+/// A missing directory is not an error. Each file is written to a temporary
+/// `{name}.gz.tmp` in the same directory and renamed into place before the
+/// original `.log` is removed. Existing archives are skipped, and per-file
+/// failures are logged and skipped so the remaining files still make progress.
+pub fn compress(dir: &Path, today: NaiveDate) -> io::Result<usize> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(err) => return Err(err),
+    };
+
+    let mut compressed = 0;
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(err) => {
+                log::warn!("skipping audit log entry in {}: {err}", dir.display());
+                continue;
+            }
+        };
+
+        let file_name = entry.file_name();
+        let Some(name) = file_name.to_str() else {
+            continue;
+        };
+        // `.log.gz` files are already compressed; only plain `.log` ones qualify.
+        if !name.ends_with(".log") {
+            continue;
+        }
+        let Some((_, date)) = parse_daily_file_name(name) else {
+            continue;
+        };
+        if date >= today {
+            continue;
+        }
+
+        let source = entry.path();
+        let target = dir.join(format!("{name}.gz"));
+        if target.exists() {
+            log::warn!(
+                "skipping audit log {}: {} already exists",
+                source.display(),
+                target.display()
+            );
+            continue;
+        }
+
+        let temp = dir.join(format!("{name}.gz.tmp"));
+        match compress_file(&source, &temp, &target) {
+            Ok(()) => compressed += 1,
+            Err(err) => {
+                log::warn!("failed to compress audit log {}: {err}", source.display());
+                if let Err(remove_err) = fs::remove_file(&temp)
+                    && remove_err.kind() != io::ErrorKind::NotFound
+                {
+                    log::warn!(
+                        "failed to remove temporary audit archive {}: {remove_err}",
+                        temp.display()
+                    );
+                }
+            }
+        }
+    }
+
+    Ok(compressed)
+}
+
+/// Gzip `source` into `temp`, rename it to `target`, then remove `source`.
+fn compress_file(source: &Path, temp: &Path, target: &Path) -> io::Result<()> {
+    let mut input = File::open(source)?;
+    let mut encoder = GzEncoder::new(File::create(temp)?, Compression::default());
+    io::copy(&mut input, &mut encoder)?;
+    let mut output = encoder.finish()?;
+    output.flush()?;
+    drop(output);
+    drop(input);
+
+    fs::rename(temp, target)?;
+    if let Err(err) = fs::remove_file(source) {
+        log::warn!(
+            "compressed audit log {} but could not remove the original: {err}",
+            source.display()
+        );
+    }
+    Ok(())
+}
+
 /// Parse a daily audit file name into its category and date.
 ///
 /// Accepts `{stem}-YYYY-MM-DD.log` and `{stem}-YYYY-MM-DD.log.gz`.
@@ -506,6 +615,17 @@ fn parse_daily_file_name(name: &str) -> Option<(Category, NaiveDate)> {
     None
 }
 
+/// Release stale handles on the global writer, returning how many were dropped.
+///
+/// Returns 0 when auditing is not initialized.
+pub fn release_stale_default(today: NaiveDate) -> usize {
+    let writer = {
+        let slot = WRITER.read().unwrap_or_else(|err| err.into_inner());
+        slot.clone()
+    };
+    writer.map_or(0, |writer| writer.release_stale(today))
+}
+
 /// Prune the directory named by `AUDIT_LOG_DIR` (default `logs`).
 pub fn prune_default() -> io::Result<usize> {
     let dir = env::var("AUDIT_LOG_DIR").unwrap_or_else(|_| String::from("logs"));
@@ -513,16 +633,47 @@ pub fn prune_default() -> io::Result<usize> {
     prune(Path::new(&dir), today)
 }
 
-/// Prune expired audit files now, then once every 24 hours.
+/// Run one round of audit log maintenance on the blocking pool.
+///
+/// Stale handles are released first so that files deleted or renamed below are
+/// not pinned by an open descriptor, then closed days are compressed, then
+/// expired files are pruned. Each step is independent: a failure is logged and
+/// the following steps still run.
+fn maintenance_once() -> (usize, usize, usize) {
+    let dir = env::var("AUDIT_LOG_DIR").unwrap_or_else(|_| String::from("logs"));
+    let today = Utc::now().with_timezone(&utc8()).date_naive();
+    let dir = Path::new(&dir);
+
+    let released = release_stale_default(today);
+    let compressed = match compress(dir, today) {
+        Ok(compressed) => compressed,
+        Err(err) => {
+            log::error!("audit log compression failed: {err}");
+            0
+        }
+    };
+    let pruned = match prune(dir, today) {
+        Ok(pruned) => pruned,
+        Err(err) => {
+            log::error!("audit log prune failed: {err}");
+            0
+        }
+    };
+    (released, compressed, pruned)
+}
+
+/// Compress closed audit files and prune expired ones now, then once every 24 hours.
 ///
 /// Runs on the blocking pool; failures are logged and never panic.
-pub async fn prune_loop() {
+pub async fn maintenance_loop() {
     loop {
-        match tokio::task::spawn_blocking(prune_default).await {
-            Ok(Ok(0)) => {}
-            Ok(Ok(removed)) => log::info!("audit log pruned {removed} expired file(s)"),
-            Ok(Err(err)) => log::error!("audit log prune failed: {err}"),
-            Err(err) => log::error!("audit log prune task failed: {err}"),
+        match tokio::task::spawn_blocking(maintenance_once).await {
+            Ok((0, 0, 0)) => {}
+            Ok((released, compressed, pruned)) => log::info!(
+                "audit log maintenance: released {released} stale handle(s), \
+                 compressed {compressed} file(s), pruned {pruned} expired file(s)"
+            ),
+            Err(err) => log::error!("audit log maintenance task failed: {err}"),
         }
         tokio::time::sleep(Duration::from_secs(24 * 60 * 60)).await;
     }
@@ -531,6 +682,8 @@ pub async fn prune_loop() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use flate2::read::GzDecoder;
+    use std::io::Read;
     use std::thread;
 
     fn at(rfc3339: &str) -> DateTime<FixedOffset> {
@@ -738,5 +891,93 @@ mod tests {
         let today = NaiveDate::from_ymd_opt(2026, 12, 4).unwrap();
 
         assert_eq!(prune(&missing, today).unwrap(), 0);
+    }
+
+    #[test]
+    fn compress_archives_closed_day_and_removes_original() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = r#"{"schema":1,"action":"penalty.insert"}"#;
+        let second = r#"{"schema":1,"action":"penalty.update"}"#;
+        let source = dir.path().join("penalty-2026-11-29.log");
+        fs::write(&source, format!("{first}\n{second}\n")).unwrap();
+        let today = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+
+        assert_eq!(compress(dir.path(), today).unwrap(), 1);
+
+        assert!(!source.exists(), "the original .log must be removed");
+        let archived = dir.path().join("penalty-2026-11-29.log.gz");
+        assert!(archived.exists(), "expected penalty-2026-11-29.log.gz");
+
+        let mut decoder = GzDecoder::new(File::open(&archived).unwrap());
+        let mut text = String::new();
+        decoder.read_to_string(&mut text).unwrap();
+        assert_eq!(text.lines().collect::<Vec<_>>(), vec![first, second]);
+    }
+
+    #[test]
+    fn compress_leaves_today_and_unknown_files_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let today_file = dir.path().join("penalty-2026-11-30.log");
+        let unknown = dir.path().join("notes.txt");
+        fs::write(&today_file, b"{\"schema\":1}\n").unwrap();
+        fs::write(&unknown, b"not an audit file\n").unwrap();
+        let today = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+
+        assert_eq!(compress(dir.path(), today).unwrap(), 0);
+
+        assert!(today_file.exists(), "today's file must be left untouched");
+        assert!(unknown.exists(), "unknown files must be left untouched");
+        assert!(!dir.path().join("penalty-2026-11-30.log.gz").exists());
+        assert!(!dir.path().join("notes.txt.gz").exists());
+    }
+
+    #[test]
+    fn compress_skips_existing_archive() {
+        let dir = tempfile::tempdir().unwrap();
+        let archived = dir.path().join("coin-2026-11-29.log.gz");
+        let source = dir.path().join("coin-2026-11-29.log");
+        let existing = b"pre-existing archive";
+        fs::write(&archived, existing).unwrap();
+        fs::write(&source, b"{\"schema\":1}\n").unwrap();
+        let today = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+
+        assert_eq!(compress(dir.path(), today).unwrap(), 0);
+
+        assert!(archived.exists());
+        assert_eq!(fs::read(&archived).unwrap(), existing);
+        assert!(source.exists(), "the original must not be deleted");
+    }
+
+    #[test]
+    fn compress_missing_directory_is_not_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("does-not-exist");
+        let today = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+
+        assert_eq!(compress(&missing, today).unwrap(), 0);
+    }
+
+    #[test]
+    fn release_stale_keeps_today_and_reopens_after_date_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let writer = AuditWriter::new(dir.path().to_path_buf()).unwrap();
+
+        let record = AuditRecord::new(Category::Penalty, Actor::system("clock"), "tick");
+        writer
+            .write_at(&record, at("2026-11-30T12:00:00+08:00"))
+            .unwrap();
+
+        let today = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+        assert_eq!(writer.release_stale(today), 1);
+        assert_eq!(writer.release_stale(today), 0, "no handles left to drop");
+
+        writer
+            .write_at(&record, at("2026-12-01T00:00:01+08:00"))
+            .unwrap();
+
+        let old = dir.path().join("penalty-2026-11-30.log");
+        let new = dir.path().join("penalty-2026-12-01.log");
+        assert_eq!(read_lines(&old).len(), 1, "the old file must be unchanged");
+        assert_eq!(read_lines(&new).len(), 1, "the new file must hold one line");
     }
 }

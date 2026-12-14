@@ -5,8 +5,8 @@ use tokio::signal;
 async fn main() -> Result<(), ServerError> {
     env_logger::init();
     mercury_land::audit::init();
-    // Detached: a prune failure must never bring down the server.
-    let _audit_task = tokio::spawn(mercury_land::audit::prune_loop());
+    // Detached: a maintenance failure must never bring down the server.
+    let _audit_task = tokio::spawn(mercury_land::audit::maintenance_loop());
     mercury_land::database::init()?;
 
     println!("======== server starting! ========");
