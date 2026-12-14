@@ -25,7 +25,6 @@ pub struct Request {
 enum Outcome {
     Updated(Video),
     NotFound,
-    LinkTaken,
 }
 
 #[post("/api/video/update")]
@@ -52,7 +51,7 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         .map(|claims| Actor::admin(claims.discord_id))
         .unwrap_or_else(Actor::anonymous);
 
-    let outcome = with_transaction_value_audited(move |transaction| {
+    let outcome = match with_transaction_value_audited(move |transaction| {
         let Some(original) = Video::by_id(request.id, transaction)? else {
             return Ok((Outcome::NotFound, Vec::new()));
         };
@@ -60,12 +59,6 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
 
         if let Some(link) = link {
             if link != original.link {
-                // The link column is unique, so a code already used by another
-                // row is a conflict rather than a SQLite error surfacing as 500.
-                if Video::by_link(&link, transaction)?.is_some() {
-                    return Ok((Outcome::LinkTaken, Vec::new()));
-                }
-
                 video.link = link;
             }
         }
@@ -87,11 +80,16 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
 
         Ok((Outcome::Updated(video), vec![record]))
     })
-    .await?;
+    .await
+    {
+        // A code already used by another row aborts the transaction, so no
+        // audit record is emitted.
+        Err(ServerError::Conflict(_)) => return Ok(HttpResponse::Conflict().finish()),
+        result => result?,
+    };
 
     Ok(match outcome {
         Outcome::Updated(video) => HttpResponse::Ok().json(video),
         Outcome::NotFound => HttpResponse::NotFound().finish(),
-        Outcome::LinkTaken => HttpResponse::Conflict().finish(),
     })
 }

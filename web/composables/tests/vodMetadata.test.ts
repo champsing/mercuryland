@@ -15,7 +15,7 @@ import {
     durationToTimeDate,
     fetchVodMetadata,
     normalizeVideoLink,
-    parseMetadataDuration,
+    parseStoredDuration,
     secondsToTimeDate,
     timeDateToHMS,
     useVodMetadataAutofill,
@@ -54,18 +54,18 @@ describe("normalizeVideoLink", () => {
     });
 });
 
-describe("parseMetadataDuration", () => {
+describe("parseStoredDuration", () => {
     it("parses M:SS and H:MM:SS", () => {
-        expect(parseMetadataDuration("3:34")).toBe(214);
-        expect(parseMetadataDuration("1:23:45")).toBe(5025);
-        expect(parseMetadataDuration("0:00:07")).toBe(7);
+        expect(parseStoredDuration("3:34")).toBe(214);
+        expect(parseStoredDuration("1:23:45")).toBe(5025);
+        expect(parseStoredDuration("0:00:07")).toBe(7);
     });
 
     it("returns null for missing or unparseable values", () => {
-        expect(parseMetadataDuration(null)).toBeNull();
-        expect(parseMetadataDuration(undefined)).toBeNull();
-        expect(parseMetadataDuration("")).toBeNull();
-        expect(parseMetadataDuration("PT3M12S")).toBeNull();
+        expect(parseStoredDuration(null)).toBeNull();
+        expect(parseStoredDuration(undefined)).toBeNull();
+        expect(parseStoredDuration("")).toBeNull();
+        expect(parseStoredDuration("nonsense")).toBeNull();
     });
 });
 
@@ -97,7 +97,7 @@ describe("fetchVodMetadata", () => {
             data: {
                 title: "  深夜直播  ",
                 date: "2026-11-30T12:00:00-08:00",
-                duration: "2:05:09",
+                durationSeconds: 7509,
             },
         });
 
@@ -145,7 +145,7 @@ describe("durationToTimeDate", () => {
         expect(value?.getSeconds()).toBe(0);
     });
 
-    it("accepts the M:SS shape the metadata endpoint emits", () => {
+    it("accepts the M:SS shape used by older stored values", () => {
         const value = durationToTimeDate("3:34");
 
         expect(value?.getMinutes()).toBe(3);
@@ -155,7 +155,7 @@ describe("durationToTimeDate", () => {
     it("returns null for missing or unparseable input", () => {
         expect(durationToTimeDate(null)).toBeNull();
         expect(durationToTimeDate("")).toBeNull();
-        expect(durationToTimeDate("PT3M12S")).toBeNull();
+        expect(durationToTimeDate("nonsense")).toBeNull();
     });
 });
 
@@ -276,7 +276,7 @@ describe("useVodMetadataAutofill", () => {
             data: {
                 title: " 新標題 ",
                 date: "2026-11-30T12:00:00Z",
-                duration: "2:05:09",
+                durationSeconds: 7509,
             },
         });
         const { form, duration, success, autofill } = setup(

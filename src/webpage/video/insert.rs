@@ -44,11 +44,7 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         .map(|claims| Actor::admin(claims.discord_id))
         .unwrap_or_else(Actor::anonymous);
 
-    let video = with_transaction_value_audited(move |transaction| {
-        if Video::by_link(&video.link, transaction)?.is_some() {
-            return Ok((None, Vec::new()));
-        }
-
+    let video = match with_transaction_value_audited(move |transaction| {
         video.insert(transaction)?;
 
         let record = AuditRecord::new(Category::Video, actor, "video.insert")
@@ -56,12 +52,15 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
             .after(&video)
             .source("web:/api/video/insert");
 
-        Ok((Some(video), vec![record]))
+        Ok((video, vec![record]))
     })
-    .await?;
+    .await
+    {
+        // `Video::insert` raises this after the unique index on `video.link`
+        // rejects the row, so nothing was committed and nothing was audited.
+        Err(ServerError::Conflict(_)) => return Ok(HttpResponse::Conflict().finish()),
+        result => result?,
+    };
 
-    Ok(match video {
-        Some(video) => HttpResponse::Ok().json(video),
-        None => HttpResponse::Conflict().finish(),
-    })
+    Ok(HttpResponse::Ok().json(video))
 }
