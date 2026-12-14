@@ -17,7 +17,7 @@ export interface VodMetadata {
 interface MetadataResponse {
     title?: string | null;
     date?: string | null;
-    duration?: string | null;
+    durationSeconds?: number | null;
 }
 
 /** Shown when the admin presses the robot button with an empty code field. */
@@ -64,11 +64,10 @@ export function normalizeVideoLink(input: string): string {
 }
 
 /**
- * Converts the duration string from `/api/video/metadata` (`M:SS` or `H:MM:SS`)
- * into seconds. Returns null for anything else, including the raw ISO-8601
- * values the endpoint passes through unchanged.
+ * Converts a duration string stored on a video (`M:SS` or `H:MM:SS`) into
+ * seconds. Returns null for anything unparseable.
  */
-export function parseMetadataDuration(duration?: string | null): number | null {
+export function parseStoredDuration(duration?: string | null): number | null {
     if (!duration) return null;
 
     const seconds = parseHMS(duration);
@@ -94,7 +93,7 @@ export function secondsToTimeDate(seconds: number): Date {
 
 /** Parses a stored `H:MM:SS` duration straight into a `VaTimeInput` value. */
 export function durationToTimeDate(raw?: string | null): Date | null {
-    const seconds = parseMetadataDuration(raw);
+    const seconds = parseStoredDuration(raw);
     return seconds == null ? null : secondsToTimeDate(seconds);
 }
 
@@ -283,6 +282,6 @@ export async function fetchVodMetadata(
         link,
         title: metadata.title?.trim() || null,
         date: metadata.date ?? null,
-        durationSeconds: parseMetadataDuration(metadata.duration),
+        durationSeconds: metadata.durationSeconds ?? null,
     };
 }

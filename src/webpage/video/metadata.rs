@@ -13,7 +13,51 @@ pub struct MetadataRequest {
 pub struct MetadataResponse {
     pub title: Option<String>,
     pub date: Option<String>,
-    pub duration: Option<String>,
+    #[serde(rename = "durationSeconds")]
+    pub duration_seconds: Option<u64>,
+}
+
+/// Parses YouTube's ISO-8601 microdata duration (`PT1H2M3S`) into seconds.
+///
+/// Returns `None` when the value does not start with `PT` or carries no
+/// recognised duration component.
+fn parse_iso8601_duration(value: &str) -> Option<u64> {
+    let content = value.strip_prefix("PT")?;
+
+    let mut total_seconds = 0u64;
+    let mut current_num = String::new();
+    let mut found_component = false;
+
+    for c in content.chars() {
+        if c.is_ascii_digit() {
+            current_num.push(c);
+            continue;
+        }
+
+        if current_num.is_empty() {
+            continue;
+        }
+
+        let num: u64 = current_num.parse().ok()?;
+        match c {
+            'H' => {
+                total_seconds += num * 3600;
+                found_component = true;
+            }
+            'M' => {
+                total_seconds += num * 60;
+                found_component = true;
+            }
+            'S' => {
+                total_seconds += num;
+                found_component = true;
+            }
+            _ => {}
+        }
+        current_num.clear();
+    }
+
+    found_component.then_some(total_seconds)
 }
 
 #[post("/api/video/metadata")]
@@ -38,58 +82,19 @@ pub async fn handler(req: web::Json<MetadataRequest>) -> Result<impl Responder, 
         .and_then(|caps| caps.get(1))
         .map(|m| m.as_str().to_string());
 
-    // Extract duration from itemprop="duration"
+    // Extract duration from itemprop="duration" as seconds
     let duration_re = Regex::new(r#"<meta\s+itemprop="duration"\s+content="([^"]+)""#).unwrap();
-    let duration = duration_re
+    let duration_seconds = duration_re
         .captures(&html)
         .and_then(|caps| caps.get(1))
-        .map(|m| {
-            let duration_str = m.as_str();
-            // Convert ISO 8601 duration (PT3M12S) to readable format
-            if duration_str.starts_with("PT") {
-                let mut total_seconds = 0u64;
-                let content = &duration_str[2..]; // Remove "PT"
-
-                // Parse hours, minutes, seconds
-                let mut current_num = String::new();
-                for c in content.chars() {
-                    if c.is_ascii_digit() {
-                        current_num.push(c);
-                    } else {
-                        if !current_num.is_empty() {
-                            let num: u64 = current_num.parse().unwrap_or(0);
-                            match c {
-                                'H' => total_seconds += num * 3600,
-                                'M' => total_seconds += num * 60,
-                                'S' => total_seconds += num,
-                                _ => {}
-                            }
-                            current_num.clear();
-                        }
-                    }
-                }
-
-                let hours = total_seconds / 3600;
-                let minutes = (total_seconds % 3600) / 60;
-                let seconds = total_seconds % 60;
-
-                if hours > 0 {
-                    format!("{}:{:02}:{:02}", hours, minutes, seconds)
-                } else {
-                    format!("{}:{:02}", minutes, seconds)
-                }
-            } else {
-                // Return as-is if not in expected format
-                duration_str.to_string()
-            }
-        });
+        .and_then(|m| parse_iso8601_duration(m.as_str()));
 
     // If we found metadata, return it
-    if title.is_some() || date.is_some() || duration.is_some() {
+    if title.is_some() || date.is_some() || duration_seconds.is_some() {
         return Ok(HttpResponse::Ok().json(MetadataResponse {
             title,
             date,
-            duration,
+            duration_seconds,
         }));
     }
 
@@ -103,9 +108,30 @@ pub async fn handler(req: web::Json<MetadataRequest>) -> Result<impl Responder, 
         return Ok(HttpResponse::Ok().json(MetadataResponse {
             title: Some(clean_title.to_string()),
             date: None,
-            duration: None,
+            duration_seconds: None,
         }));
     }
 
     Ok(HttpResponse::BadRequest().body("Failed to extract metadata"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_iso8601_duration;
+
+    #[test]
+    fn parses_hours_minutes_and_seconds() {
+        assert_eq!(parse_iso8601_duration("PT45S"), Some(45));
+        assert_eq!(parse_iso8601_duration("PT3M12S"), Some(192));
+        assert_eq!(parse_iso8601_duration("PT1H2M3S"), Some(3723));
+        assert_eq!(parse_iso8601_duration("PT1H"), Some(3600));
+    }
+
+    #[test]
+    fn rejects_values_without_a_pt_prefix_or_digits() {
+        assert_eq!(parse_iso8601_duration("3M12S"), None);
+        assert_eq!(parse_iso8601_duration("PT"), None);
+        assert_eq!(parse_iso8601_duration("nonsense"), None);
+        assert_eq!(parse_iso8601_duration(""), None);
+    }
 }
