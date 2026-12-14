@@ -13,9 +13,10 @@ import {
 import api from "@composables/axios";
 import { formatDate, parseDate } from "@/composables/utils";
 import {
-    fetchVodMetadata,
+    describeVodSaveError,
     normalizeVideoLink,
-    secondsToTimeDate,
+    timeDateToHMS,
+    useVodMetadataAutofill,
 } from "@composables/vodMetadata";
 import { Robot as FaRobot } from "@vicons/fa";
 import { useAuthState } from "@/composables/authState";
@@ -32,7 +33,6 @@ const authState = useAuthState();
 
 const showAddVodModal = ref(false);
 const isSavingVod = ref(false);
-const isFetchingMetadata = ref(false);
 const addVodError = ref<string | null>(null);
 const addVodSuccess = ref<string | null>(null);
 const addVodForm = reactive({
@@ -43,6 +43,18 @@ const addVodForm = reactive({
 const addVodDuration = ref<Date | null>(null);
 const addVodTags = ref<string[]>([]);
 const addVodCustomTags = ref<string[]>([]);
+
+const {
+    isFetching: isFetchingMetadata,
+    refetch: refetchMetadata,
+    cancel: cancelMetadata,
+} = useVodMetadataAutofill({
+    form: addVodForm,
+    duration: addVodDuration,
+    error: addVodError,
+    success: addVodSuccess,
+    successMessage: "成功獲取影片資訊",
+});
 
 const addVodTagOptions = computed(() => {
     const uniqueTags = new Set(props.tagList ?? []);
@@ -66,6 +78,7 @@ watch(showAddVodModal, (visible) => {
 });
 
 function resetAddVodForm() {
+    cancelMetadata();
     addVodForm.date = new Date();
     addVodForm.link = "";
     addVodForm.title = "";
@@ -128,61 +141,14 @@ const handleCreateVodTag = (tag: string) => {
     }
 };
 
-const handleLinkRobotClick = async () => {
-    if (!normalizeVideoLink(addVodForm.link)) {
-        addVodError.value = "請先輸入 YouTube 連結代碼";
-        return;
-    }
-
-    try {
-        isFetchingMetadata.value = true;
-        addVodError.value = null;
-        const metadata = await fetchVodMetadata(addVodForm.link);
-
-        // Keep only the bare code so the stored link stays consistent even
-        // when a full URL was pasted.
-        addVodForm.link = metadata.link;
-
-        if (metadata.title) {
-            addVodForm.title = metadata.title;
-        }
-
-        if (metadata.date) {
-            const uploadDate = new Date(metadata.date);
-            if (!isNaN(uploadDate.getTime())) {
-                addVodForm.date = uploadDate;
-            }
-        }
-
-        if (metadata.durationSeconds != null) {
-            addVodDuration.value = secondsToTimeDate(metadata.durationSeconds);
-        }
-
-        addVodSuccess.value = "成功獲取影片資訊";
-        setTimeout(() => {
-            addVodSuccess.value = null;
-        }, 3000);
-    } catch (error) {
-        console.error("Failed to fetch video metadata", error);
-        addVodError.value = "無法獲取影片資訊，請檢查連結代碼是否正確";
-    } finally {
-        isFetchingMetadata.value = false;
-    }
-};
+const handleLinkRobotClick = () => refetchMetadata();
 
 const openAddVodModal = () => {
     if (!authState.isAuthenticated) {
         return;
     }
+    cancelMetadata();
     showAddVodModal.value = true;
-};
-
-const formatDuration = (value: Date) => {
-    const pad = (num: number) => num.toString().padStart(2, "0");
-    const hours = pad(value.getHours());
-    const minutes = pad(value.getMinutes());
-    const seconds = pad(value.getSeconds());
-    return `${hours}:${minutes}:${seconds}`;
 };
 
 const saveVod = async () => {
@@ -214,7 +180,7 @@ const saveVod = async () => {
         ),
     );
 
-    const duration = formatDuration(addVodDuration.value);
+    const duration = timeDateToHMS(addVodDuration.value);
 
     const payload = {
         token,
@@ -236,7 +202,7 @@ const saveVod = async () => {
         }, 600);
     } catch (error) {
         console.error("Failed to insert VOD", error);
-        addVodError.value = "新增失敗，請稍後再試";
+        addVodError.value = describeVodSaveError(error, "新增失敗，請稍後再試");
     } finally {
         isSavingVod.value = false;
     }
@@ -272,7 +238,7 @@ defineExpose({ open: openAddVodModal });
                     color="info"
                     aria-label="使用機器人填入連結"
                     :loading="isFetchingMetadata"
-                    :disabled="isSavingVod"
+                    :disabled="isSavingVod || isFetchingMetadata"
                     @click="handleLinkRobotClick"
                 >
                     <VaIcon>
@@ -347,7 +313,12 @@ defineExpose({ open: openAddVodModal });
                 >
                     取消
                 </VaButton>
-                <VaButton color="info" :loading="isSavingVod" @click="saveVod">
+                <VaButton
+                    color="info"
+                    :loading="isSavingVod"
+                    :disabled="isSavingVod || isFetchingMetadata"
+                    @click="saveVod"
+                >
                     儲存
                 </VaButton>
             </div>

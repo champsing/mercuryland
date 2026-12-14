@@ -10,13 +10,14 @@ import {
     VaSelect,
     VaTimeInput,
 } from "vuestic-ui";
-import { isAxiosError } from "axios";
 import api from "@composables/axios";
 import { formatDate, parseDate } from "@/composables/utils";
 import {
-    fetchVodMetadata,
+    describeVodSaveError,
+    durationToTimeDate,
     normalizeVideoLink,
-    secondsToTimeDate,
+    timeDateToHMS,
+    useVodMetadataAutofill,
 } from "@composables/vodMetadata";
 import { VodItem } from "@/composables/vod";
 import { Robot as FaRobot } from "@vicons/fa";
@@ -47,9 +48,20 @@ const editVodCustomTags = ref<string[]>([]);
 const editVodError = ref<string | null>(null);
 const editVodSuccess = ref<string | null>(null);
 const isSavingVod = ref(false);
-const isFetchingMetadata = ref(false);
 const isDeletingVod = ref(false);
 const deleteVodError = ref<string | null>(null);
+
+const {
+    isFetching: isFetchingMetadata,
+    refetch: refetchMetadata,
+    cancel: cancelMetadata,
+} = useVodMetadataAutofill({
+    form: editVodForm,
+    duration: editVodDuration,
+    error: editVodError,
+    success: editVodSuccess,
+    successMessage: "成功重新獲取影片資訊",
+});
 
 const editVodTagOptions = computed(() => {
     const uniqueTags = new Set(props.tagList ?? []);
@@ -73,6 +85,7 @@ watch(showEditVodModal, (visible) => {
 });
 
 const resetEditVodForm = () => {
+    cancelMetadata();
     editVodForm.id = 0;
     editVodForm.date = new Date();
     editVodForm.link = "";
@@ -85,7 +98,6 @@ const resetEditVodForm = () => {
     showDeleteConfirmModal.value = false;
     deleteVodError.value = null;
     isDeletingVod.value = false;
-    isFetchingMetadata.value = false;
 };
 
 const searchTagsByPrefix = (search: string, option: unknown) => {
@@ -140,32 +152,19 @@ const handleCreateVodTag = (tag: string) => {
     }
 };
 
-const parseDurationToDate = (duration: string): Date | null => {
-    const [hours, minutes, seconds] = duration.split(":").map(Number);
-    if (
-        [hours, minutes, seconds].some(
-            (value) => value === undefined || Number.isNaN(value),
-        )
-    ) {
-        return null;
-    }
-    const date = new Date();
-    date.setHours(hours, minutes, seconds, 0);
-    return date;
-};
-
 const open = (vod: VodItem) => {
     if (!authState.isAuthenticated) {
         return;
     }
 
+    cancelMetadata();
     editVodForm.id = vod.id;
     editVodForm.link = vod.link ?? "";
     editVodForm.title = vod.title ?? "";
     editVodForm.date = parseDate(vod.date);
     editVodTags.value = [...(vod.tags ?? [])];
     editVodCustomTags.value = [];
-    editVodDuration.value = parseDurationToDate(vod.duration ?? "00:00:00");
+    editVodDuration.value = durationToTimeDate(vod.duration);
     editVodError.value = null;
     editVodSuccess.value = null;
     deleteVodError.value = null;
@@ -174,55 +173,7 @@ const open = (vod: VodItem) => {
     showEditVodModal.value = true;
 };
 
-const formatDuration = (value: Date) => {
-    const pad = (num: number) => num.toString().padStart(2, "0");
-    const hours = pad(value.getHours());
-    const minutes = pad(value.getMinutes());
-    const seconds = pad(value.getSeconds());
-    return `${hours}:${minutes}:${seconds}`;
-};
-
-const handleLinkRobotClick = async () => {
-    if (!normalizeVideoLink(editVodForm.link)) {
-        editVodError.value = "請先輸入 YouTube 連結代碼";
-        return;
-    }
-
-    try {
-        isFetchingMetadata.value = true;
-        editVodError.value = null;
-        const metadata = await fetchVodMetadata(editVodForm.link);
-
-        // The stored code can be stale (re-uploads, wrong paste); replace it
-        // with the code the metadata actually came from.
-        editVodForm.link = metadata.link;
-
-        if (metadata.title) {
-            editVodForm.title = metadata.title;
-        }
-
-        if (metadata.date) {
-            const uploadDate = new Date(metadata.date);
-            if (!isNaN(uploadDate.getTime())) {
-                editVodForm.date = uploadDate;
-            }
-        }
-
-        if (metadata.durationSeconds != null) {
-            editVodDuration.value = secondsToTimeDate(metadata.durationSeconds);
-        }
-
-        editVodSuccess.value = "成功重新獲取影片資訊";
-        setTimeout(() => {
-            editVodSuccess.value = null;
-        }, 3000);
-    } catch (error) {
-        console.error("Failed to fetch video metadata", error);
-        editVodError.value = "無法獲取影片資訊，請檢查連結代碼是否正確";
-    } finally {
-        isFetchingMetadata.value = false;
-    }
-};
+const handleLinkRobotClick = () => refetchMetadata();
 
 const saveVod = async () => {
     if (isSavingVod.value || !authState.isAuthenticated) {
@@ -262,7 +213,7 @@ const saveVod = async () => {
         link,
         title: editVodForm.title.trim(),
         tags,
-        duration: formatDuration(editVodDuration.value),
+        duration: timeDateToHMS(editVodDuration.value),
     };
 
     try {
@@ -276,10 +227,10 @@ const saveVod = async () => {
         }, 600);
     } catch (error) {
         console.error("Failed to update VOD", error);
-        editVodError.value =
-            isAxiosError(error) && error.response?.status === 409
-                ? "此影片代碼已被其他直播紀錄使用"
-                : "更新失敗，請稍後再試";
+        editVodError.value = describeVodSaveError(
+            error,
+            "更新失敗，請稍後再試",
+        );
     } finally {
         isSavingVod.value = false;
     }
@@ -355,7 +306,7 @@ defineExpose({
                     color="info"
                     aria-label="使用機器人重新獲取影片資訊"
                     :loading="isFetchingMetadata"
-                    :disabled="isSavingVod"
+                    :disabled="isSavingVod || isFetchingMetadata"
                     @click="handleLinkRobotClick"
                 >
                     <VaIcon>
@@ -441,6 +392,7 @@ defineExpose({
                     <VaButton
                         color="info"
                         :loading="isSavingVod"
+                        :disabled="isSavingVod || isFetchingMetadata"
                         @click="saveVod"
                     >
                         儲存
