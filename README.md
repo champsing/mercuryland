@@ -250,16 +250,18 @@
 - `https://mercuryland.pp.ua`
 - `https://www.mercuryland.pp.ua`
 
-管理員路由需要驗證 JWT。驗證方式依 handler 而異：`/api/setting/*` 使用 `Authorization: Bearer <token>`；VOD、懲罰、轉盤與圖片上傳則讀取請求 body／multipart 中的 `token` 欄位。前端 axios 攔截器會在非白名單請求自動加上 Bearer；白名單包含 penalty list、penalty detail、video list、leaderboard、auth login、auth logout 與 ping。
+管理員路由需要驗證 JWT，且 token 必須帶有 `admin: true` claim（例如 `admin: false` 的普通使用者 token 會被拒絕）。驗證方式依 handler 而異：`/api/setting/*`、`/api/audit/*` 使用 `Authorization: Bearer <token>`；VOD、懲罰、轉盤與圖片上傳則讀取請求 body／multipart 中的 `token` 欄位。前端 axios 攔截器會在非白名單請求自動加上 Bearer；白名單包含 penalty list、penalty detail、video list、leaderboard、auth login、auth logout 與 ping。
 
 ### 認證
 
 | 方法 | 路徑               | 說明                              | 權限 |
 | ---- | ------------------ | --------------------------------- | ---- |
-| GET  | `/api/ping`        | 健康檢查                          | 公開 |
-| POST | `/api/auth/login`  | 以 Discord `/auth` 驗證碼換取 JWT | 公開 |
-| POST | `/api/auth/tick`   | JWT 續期（新的 1 小時有效期）     | 公開 |
-| POST | `/api/auth/logout` | 撤銷 JWT（記憶體內登出）          | 公開 |
+| GET  | `/api/ping`                          | 健康檢查                                               | 公開 |
+| GET  | `/api/auth/discord/start`            | 產生一次性 state 並導向 Discord OAuth2 授權頁          | 公開 |
+| GET  | `/api/auth/discord/callback`         | 以授權碼換取 Discord 身分、簽發 JWT 並導回前端         | 公開 |
+| POST | `/api/auth/login`                    | 以 Discord `/auth` 驗證碼換取 JWT（舊版備用流程）      | 公開 |
+| POST | `/api/auth/tick`                     | JWT 續期（新的 1 小時有效期，重新計算 `admin` claim）  | 公開 |
+| POST | `/api/auth/logout`                   | 撤銷 JWT（記憶體內登出）                               | 公開 |
 
 ### 轉盤
 
@@ -313,7 +315,7 @@
 | GET  | `/api/audit/list`   | 稽核日誌列表（`?from=&to=&category=&actor=&action=&limit=&offset=`；`from`／`to` 為含端點的 `YYYY-MM-DD`，最長 366 天；相容舊版 `?date=`；回傳 `X-Total-Count`） | 管理員 |
 | GET  | `/api/audit/actors` | 依 Discord／YouTube ID 查詢頭像與名稱（`?ids=`／`?youtube=` 逗號分隔，各上限 100 個）                                                                            | 管理員 |
 
-> 已註冊路由共 **26 條**。管理員判定方式：後端解碼 JWT 取得 Discord 使用者 ID，與 `data/config.json` 的 `discord.admin` 清單比對。
+> 已註冊路由共 **28 條**。管理員判定方式：管理員 API 只接受 JWT 中 `admin: true` 的 claim；此 claim 於登入時依 `data/config.json` 的 `discord.admin` 清單計算，並在每次 `/api/auth/tick` 續期時重新計算。
 
 ---
 
@@ -323,7 +325,7 @@
 
 | 指令                 | 說明                                                            |
 | -------------------- | --------------------------------------------------------------- |
-| `/auth`              | （管理）產生 8 碼英數驗證碼，30 分鐘內有效、單次使用            |
+| `/auth`              | （管理）產生 8 碼英數驗證碼（舊版登入備用，30 分鐘內有效、單次使用） |
 | `/coin`              | 查詢自己或指定 YouTube 頻道的水星幣餘額                         |
 | `/give`              | （管理）給予或扣除指定使用者的水星幣                            |
 | `/link`              | 連結 Discord 與 YouTube 頻道；同一 Discord 帳號僅能連結一個頻道 |
@@ -461,17 +463,20 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 
 ## 身分驗證
 
-本專案使用輕量自訂認證，沒有第三方 OAuth：
+本專案使用 Discord OAuth2（Authorization Code Flow）登入：
 
-1. 管理員在 Discord 執行 `/auth`，機器人產生 **8 碼大寫英數驗證碼**（30 分鐘有效、單次使用）。
-2. 前端在登入視窗輸入驗證碼，並附上從 `api.ipify.org` 取得的客戶端 IP，呼叫 `POST /api/auth/login`。
-3. 後端驗證成功後，以 **HMAC-SHA256** 簽發有效期 1 小時的 JWT。
-4. 前端將 token 存入 `localStorage`；`Login.vue` 每 10 分鐘呼叫 `POST /api/auth/tick` 續期。
-5. axios 攔截器會替非白名單請求加上 `Authorization: Bearer <token>`。
+1. 前端點擊「使用 Discord 登入」，導向 `GET /api/auth/discord/start`。後端產生一次性 `state`（32 bytes 隨機 hex，10 分鐘有效、單次使用），並以 302 導向 Discord OAuth2 授權頁（`scope=identify`）。
+2. Discord 導回 `GET /api/auth/discord/callback?code=&state=`。後端驗證並消耗 state（無效或過期回 403），以授權碼向 Discord 換取 `access_token`，再取得 Discord 使用者 ID。
+3. 後端依 `data/config.json` 的 `discord.admin` 清單計算 `admin` claim，以 **HMAC-SHA256** 簽發有效期 1 小時的 JWT（含 `iat`、`exp`、`discord_id`、`admin`），寫入 `auth.login` 稽核紀錄，並 302 導向 `{WEB_ORIGIN}/auth/callback#token=<jwt>`。
+4. 前端 `DiscordCallback.vue` 從 URL fragment 讀取 token，存入 `localStorage`、呼叫 `POST /api/auth/tick` 驗證、設定登入狀態後返回首頁。
+5. `Login.vue` 每 10 分鐘呼叫 `POST /api/auth/tick` 續期；續期時 `admin` 會依 `CONFIG.discord.admin` 重新計算，而不是沿用舊 token 的值。
+6. axios 攔截器會替非白名單請求加上 `Authorization: Bearer <token>`。
+
+> 舊版 8 碼驗證碼流程（Discord `/auth` + `POST /api/auth/login`）暫時保留作為備用，簽發的 token 固定帶有 `admin: true`，預計下一版移除。
 
 > JWT 簽署金鑰在每次伺服器啟動時隨機產生。伺服器重啟後所有既有 session 立即失效，管理員必須重新登入。這是刻意的設計，避免永久管理員 session。
 
-管理員身分由 `data/config.json` 的 `discord.admin` 陣列決定；後端解碼 JWT 後比對 Discord 使用者 ID。
+管理員身分由 `data/config.json` 的 `discord.admin` 陣列決定，登入時寫入 JWT 的 `admin` claim；所有管理員 API 只認 token 中的 `admin` claim，不再於每次請求查詢名單，因此修改 `data/config.json` 並重啟後，最慢會在下次續期（10 分鐘內）生效。
 
 ---
 
@@ -490,9 +495,13 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 
 | 變數            | 說明                                              |
 | --------------- | ------------------------------------------------- |
-| `DISCORD_TOKEN` | Discord Bot Token                                 |
-| `YOUTUBE_TOKEN` | YouTube OAuth 用戶端密鑰 JSON（Device Flow 使用） |
-| `AUDIT_LOG_DIR` | 稽核日誌目錄；預設為相對於工作目錄的 `logs`       |
+| `DISCORD_TOKEN`                | Discord Bot Token                                                         |
+| `YOUTUBE_TOKEN`                | YouTube OAuth 用戶端密鑰 JSON（Device Flow 使用）                         |
+| `DISCORD_OAUTH_CLIENT_ID`      | Discord OAuth2 用戶端 ID（必填，缺少時登入端點回 503）                    |
+| `DISCORD_OAUTH_CLIENT_SECRET`  | Discord OAuth2 用戶端密鑰（必填）                                         |
+| `DISCORD_OAUTH_REDIRECT_URI`   | Discord OAuth2 回呼網址（必填，需與 Discord Developer Portal 設定一致）   |
+| `WEB_ORIGIN`                   | 登入完成後導回的前端來源；可選，預設 `https://www.mercuryland.pp.ua`      |
+| `AUDIT_LOG_DIR`                | 稽核日誌目錄；預設為相對於工作目錄的 `logs`                               |
 
 `cargo dev` 會透過 `cargo-dotenv` 自動載入根目錄的 `.env`；直接跑 `cargo run` 不會讀取 `.env`，需要先把變數匯出到環境。
 
@@ -729,7 +738,8 @@ compose 片段：
 
 ### 登入與登出
 
-- Web JWT 目前帶有 Discord 使用者 ID（`discord_id`），管理員身分直接取自 token。
+- Web JWT 帶有 Discord 使用者 ID（`discord_id`）與 `admin` boolean claim；所有管理員 API 只接受 `admin: true` 的 token，`/api/auth/tick` 續期時會依 `discord.admin` 重新計算 `admin`。
+- Discord OAuth2 登入會寫入 `auth.login`（`extra.via = "discord_oauth"`、`extra.admin`、`extra.peer_ip`）；舊版驗證碼登入亦寫入 `auth.login`。
 - `POST /api/auth/logout` 會在記憶體中撤銷 token 並寫入 `auth.logout`；撤銷表在伺服器重啟後清空。
 - 直接關閉分頁或 token 自然到期**不會**產生登出稽核紀錄。
 
@@ -779,7 +789,7 @@ mercuryland/
 │   ├── audit.rs                      # JSONL 稽核日誌寫入器（每日依分類分檔）
 │   ├── webpage/                      # actix-web API
 │   │   ├── mod.rs                    # 25 條路由註冊、CORS、匿名快取啟動
-│   │   ├── auth/                     # login、tick、JWT 驗證
+│   │   ├── auth/                     # Discord OAuth、login、tick、JWT 驗證
 │   │   ├── wheel/                    # submit（update.rs 未編譯）
 │   │   ├── video/                    # VOD CRUD、metadata、批次上傳
 │   │   ├── penalty/                  # 懲罰 CRUD、詳情、歷史
@@ -815,13 +825,12 @@ mercuryland/
 
 | 服務                    | 用途                                                         |
 | ----------------------- | ------------------------------------------------------------ |
-| **Discord**             | 機器人、斜線指令、驗證碼登入、公告、匿名頻道與退款流程       |
+| **Discord**             | 機器人、斜線指令、OAuth2 登入、公告、匿名頻道與退款流程       |
 | **YouTube Data API v3** | 直播偵測、聊天室訊息讀取（60 秒輪詢）、OAuth 2.0 Device Flow |
 | **YouTube 直播頁面**    | 由 `/channel/{id}/live` 的 HTML 解析直播 video ID            |
 | **Cloudflare Pages**    | 前端靜態託管與自動部署                                       |
 | **Cloudflare Tunnel**   | 後端 SSH 部署隧道與 `api.mercuryland.pp.ua` 反向代理         |
 | **Google Fonts**        | Source Sans Pro、Playfair Display、Material Icons            |
-| **api.ipify.org**       | 登入時取得客戶端 IP，供後端記錄登入來源                      |
 
 ---
 
@@ -851,7 +860,7 @@ JWT 簽署金鑰在每次啟動時隨機產生，重啟後所有既有 token 立
 
 ### 如何成為管理員？
 
-將 Discord 使用者 ID 加入 `data/config.json` 的 `discord.admin` 陣列，重啟服務後生效；接著在 Discord 執行 `/auth` 取得登入驗證碼。
+將 Discord 使用者 ID 加入 `data/config.json` 的 `discord.admin` 陣列，重啟服務後生效；接著在網站點擊「使用 Discord 登入」授權即可。舊版仍可在 Discord 執行 `/auth` 取得驗證碼登入。
 
 ### 前端開發時 API 連不上？
 

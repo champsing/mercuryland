@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import api from "@composables/axios";
-import { nextTick, onMounted, reactive, ref, watch } from "vue";
+import { BASE_URL } from "@composables/utils";
+import { nextTick, reactive, watch } from "vue";
 import { VaButton, VaIcon, VaModal } from "vuestic-ui";
 
 import { useAuthState } from "@/composables/authState";
@@ -16,18 +17,9 @@ const props = defineProps({
 const modal = reactive({
     show: false,
     auth: false,
-    fail: false,
 });
 
-const form = reactive({
-    code: "",
-});
-
-const isSubmitting = ref(false);
-const isFocused = ref(false); // 追蹤輸入框是否聚焦
 const authState = useAuthState();
-const clientIP = ref("unknown");
-const codeInput = ref<HTMLInputElement | null>(null);
 
 // The element that opened the modal, so focus can return there on close. The
 // menu closes before the modal opens, so this element may already be removed
@@ -54,65 +46,26 @@ function restoreFocus() {
 watch(
     () => modal.show,
     async (isOpen) => {
-        await nextTick();
-        if (isOpen) {
-            codeInput.value?.focus();
-        } else {
+        if (!isOpen) {
+            await nextTick();
             restoreFocus();
         }
     },
 );
 
-onMounted(async () => {
-    try {
-        // 第三方服務（非本站 API）一律使用原生 fetch，
-        // 確保水星樂園的 Token 不會被送到外部來源。
-        const response = await fetch("https://api.ipify.org?format=json");
-        const data = await response.json();
-        clientIP.value = data.ip ?? "unknown";
-    } catch (error) {
-        console.error("Error fetching IP address:", error);
-    }
-});
-
 function openLoginLogin() {
     rememberTrigger();
     modal.show = true;
-    modal.fail = false;
-    form.code = ""; // 開啟時清空
 }
 
 function openLogoutModal() {
     if (!modal.auth) return;
     rememberTrigger();
     modal.show = true;
-    modal.fail = false;
 }
 
-async function authenticate() {
-    const trimmed = form.code.trim().toUpperCase();
-    if (trimmed.length !== 8) {
-        modal.fail = true;
-        return;
-    }
-
-    isSubmitting.value = true;
-    try {
-        const response = await api.post("/api/auth/login", {
-            code: trimmed,
-            ip: clientIP.value,
-        });
-        localStorage.setItem("token", response.data);
-        modal.auth = true;
-        modal.show = false;
-        modal.fail = false;
-        form.code = "";
-        authState.isAuthenticated = true;
-    } catch (_) {
-        modal.fail = true;
-    } finally {
-        isSubmitting.value = false;
-    }
+function loginWithDiscord() {
+    window.location.href = `${BASE_URL}/api/auth/discord/start`;
 }
 
 async function logout() {
@@ -252,85 +205,26 @@ defineExpose({ openLoginModal: openLoginLogin, openLogoutModal });
             close-button
             :mobile-fullscreen="false"
             max-width="440px"
-            aria-label="Discord 驗證碼登入"
+            aria-label="Discord 登入"
         >
             <div
                 class="flex flex-col items-center p-4 sm:p-5 gap-6 text-slate-100"
             >
                 <div class="text-center space-y-2">
                     <h3 class="text-2xl font-bold tracking-wide">
-                        Discord 驗證碼
+                        Discord 登入
                     </h3>
-                    <p
-                        id="login-code-description"
-                        class="text-sm text-slate-300"
-                    >
-                        請輸入來自 Discord 的 8 位數驗證碼
+                    <p class="text-sm text-slate-300">
+                        使用您的 Discord 帳號登入水星樂園。
                     </p>
-                </div>
-
-                <div class="relative w-full max-w-sm mt-1">
-                    <input
-                        ref="codeInput"
-                        v-model="form.code"
-                        type="text"
-                        maxlength="8"
-                        class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
-                        autocomplete="one-time-code"
-                        aria-label="Discord 8 位數驗證碼"
-                        aria-describedby="login-code-description"
-                        @focus="isFocused = true"
-                        @blur="isFocused = false"
-                        @input="form.code = form.code.toUpperCase()"
-                        @keyup.enter="authenticate"
-                    />
-
-                    <div
-                        class="grid grid-cols-8 gap-1.5 w-full justify-center"
-                        aria-hidden="true"
-                    >
-                        <div
-                            v-for="i in 8"
-                            :key="i"
-                            :class="[
-                                'h-12 rounded-2xl border-2 flex items-center justify-center text-lg font-bold transition-all duration-200 select-none',
-                                // 調整驗證碼格子的半透明背景，使其更好地融入玻璃背板
-                                isFocused && form.code.length === i - 1
-                                    ? 'border-blue-500 ring-4 ring-blue-500/10 scale-105 bg-white/80 dark:bg-slate-900/80'
-                                    : form.code.length > i - 1
-                                      ? 'border-slate-400 dark:border-slate-500 text-slate-800 dark:text-slate-100 bg-white/50 dark:bg-slate-950/40'
-                                      : 'border-slate-200/60 dark:border-slate-800/80 text-slate-300 dark:text-slate-700 bg-white/20 dark:bg-slate-950/20',
-                            ]"
-                        >
-                            <span v-if="form.code[i - 1]">{{
-                                form.code[i - 1]
-                            }}</span>
-
-                            <div
-                                v-else-if="
-                                    isFocused && form.code.length === i - 1
-                                "
-                                class="w-[2px] h-5 bg-blue-500 animate-pulse"
-                            ></div>
-                        </div>
-                    </div>
-                </div>
-
-                <div
-                    v-if="modal.fail"
-                    class="w-full text-center text-sm font-medium text-rose-300 bg-rose-950/40 py-3 px-4 rounded-2xl border border-rose-900/40 backdrop-blur-sm animate-fade-in"
-                >
-                    驗證失敗，請確認驗證碼是否正確或是否已使用、已過期等。
                 </div>
 
                 <VaButton
                     class="w-full h-12 rounded-2xl font-semibold tracking-wider shadow-md text-base"
                     color="primary"
-                    :loading="isSubmitting"
-                    :disabled="isSubmitting || form.code.length !== 8"
-                    @click="authenticate"
+                    @click="loginWithDiscord"
                 >
-                    驗證並登入
+                    使用 Discord 登入
                 </VaButton>
             </div>
         </VaModal>

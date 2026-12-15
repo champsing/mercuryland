@@ -1,4 +1,5 @@
 import Contact from "@components/contact/Contact.vue";
+import DiscordCallback from "@components/login/DiscordCallback.vue";
 import NotFound from "@components/NotFound.vue";
 import Penalty from "@components/penalty/Penalty.vue";
 import Server from "@components/server/Server.vue";
@@ -28,6 +29,7 @@ const routes: RouteRecordRaw[] = [
     { path: "/leaderboard", component: Leaderboard },
     { path: "/settings", component: Setting },
     { path: "/settings/audit", component: Audit },
+    { path: "/auth/callback", component: DiscordCallback },
     // Old links/bookmarks keep working after the settings path changed.
     { path: "/setting", redirect: "/settings" },
     // Anything else gets the 404 page instead of a blank router-view.

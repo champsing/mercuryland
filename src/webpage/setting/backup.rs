@@ -4,7 +4,7 @@ use chrono::Utc;
 
 #[get("/api/setting/backup")]
 pub async fn handler(req: HttpRequest) -> Result<impl Responder, ServerError> {
-    if !auth::extract_and_verify(&req) {
+    if auth::extract_admin_claims(&req).is_none() {
         return Ok(HttpResponse::Forbidden().finish());
     }
 

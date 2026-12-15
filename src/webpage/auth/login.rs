@@ -28,6 +28,7 @@ fn struct_claims(discord_id: u64) -> Claims {
         iat: now,
         exp: now + 3600,
         discord_id,
+        admin: true,
     }
 }
 

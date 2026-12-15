@@ -89,6 +89,8 @@ pub async fn run() -> Result<(), ServerError> {
             .wrap(cors)
             .service(ping::handler)
             .service(auth::login::login_handler)
+            .service(auth::discord_oauth::start_handler)
+            .service(auth::discord_oauth::callback_handler)
             .service(auth::tick::handler)
             .service(auth::logout::handler)
             .service(audit::list::handler)

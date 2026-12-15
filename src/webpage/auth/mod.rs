@@ -1,3 +1,4 @@
+pub mod discord_oauth;
 pub mod google;
 pub mod login;
 pub mod logout;
@@ -28,6 +29,8 @@ pub struct Claims {
     iat: u64,
     exp: u64,
     pub discord_id: u64,
+    #[serde(default)]
+    pub admin: bool,
 }
 
 /// Revoked (but not yet expired) token strings, keyed by the token itself and
@@ -63,25 +66,27 @@ pub fn claims_from_token(raw: &str) -> Option<Claims> {
     Some(claims)
 }
 
-/// Verify a token. Returns `true` when the signature, time window, and
-/// revocation state all allow it.
-pub fn verify(token: &str) -> bool {
-    claims_from_token(token).is_some()
+/// Verify an admin token. Returns `true` only when the token is valid and its
+/// `admin` claim is set.
+pub fn verify_admin(token: &str) -> bool {
+    claims_from_token(token).is_some_and(|claims| claims.admin)
 }
 
-/// Extract a Bearer token from the `Authorization` header and return its claims.
-pub fn extract_claims(req: &HttpRequest) -> Option<Claims> {
-    req.headers()
-        .get("Authorization")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
+/// Extract a Bearer token from the `Authorization` header and return its claims
+/// only when the token is valid and carries the `admin` claim.
+pub fn extract_admin_claims(req: &HttpRequest) -> Option<Claims> {
+    admin_claims_from_header(
+        req.headers()
+            .get("Authorization")
+            .and_then(|v| v.to_str().ok()),
+    )
+}
+
+fn admin_claims_from_header(header: Option<&str>) -> Option<Claims> {
+    header
+        .and_then(|value| value.strip_prefix("Bearer "))
         .and_then(claims_from_token)
-}
-
-/// Extracts a Bearer token from the `Authorization` header and verifies it.
-/// Returns `true` if the header is present, well-formed, and the token is valid.
-pub fn extract_and_verify(req: &HttpRequest) -> bool {
-    extract_claims(req).is_some()
+        .filter(|claims| claims.admin)
 }
 
 /// Revoke `token` until its `exp`, pruning entries that already expired.
@@ -112,25 +117,31 @@ mod tests {
             iat: now.saturating_sub(10),
             exp: now + 3600,
             discord_id: 1,
+            admin: true,
         };
         let not_yet_claims = Claims {
             iat: now + 10,
             exp: now + 3600,
             discord_id: 2,
+            admin: true,
         };
         let expired_claims = Claims {
             iat: now.saturating_sub(3600),
             exp: now.saturating_sub(10),
             discord_id: 3,
+            admin: true,
         };
 
         let valid_token = valid_claims.sign_with_key(&*PRIVATE_KEY).unwrap();
         let not_yet_token = not_yet_claims.sign_with_key(&*PRIVATE_KEY).unwrap();
         let expired_token = expired_claims.sign_with_key(&*PRIVATE_KEY).unwrap();
 
-        assert!(verify(&valid_token));
-        assert!(!verify(&not_yet_token));
-        assert!(!verify(&expired_token));
+        assert!(claims_from_token(&valid_token).is_some());
+        assert!(claims_from_token(&not_yet_token).is_none());
+        assert!(claims_from_token(&expired_token).is_none());
+        assert!(verify_admin(&valid_token));
+        assert!(!verify_admin(&not_yet_token));
+        assert!(!verify_admin(&expired_token));
     }
 
     #[test]
@@ -140,6 +151,7 @@ mod tests {
             iat: now.saturating_sub(10),
             exp: now + 3600,
             discord_id: 987_654_321,
+            admin: true,
         };
         let token = claims.clone().sign_with_key(&*PRIVATE_KEY).unwrap();
 
@@ -147,6 +159,7 @@ mod tests {
         assert_eq!(decoded.discord_id, 987_654_321);
         assert_eq!(decoded.iat, claims.iat);
         assert_eq!(decoded.exp, claims.exp);
+        assert!(decoded.admin);
     }
 
     #[test]
@@ -156,17 +169,65 @@ mod tests {
             iat: now.saturating_sub(10),
             exp: now + 4321,
             discord_id: 111_222_333,
+            admin: true,
         };
         let token = claims.clone().sign_with_key(&*PRIVATE_KEY).unwrap();
 
         assert!(claims_from_token(&token).is_some());
         revoke(&token, claims.exp);
         assert!(claims_from_token(&token).is_none());
-        assert!(!verify(&token));
     }
 
     #[test]
-    fn verify_rejects_invalid_token() {
-        assert!(!verify("invalid"));
+    fn verify_admin_rejects_invalid_token() {
+        assert!(!verify_admin("invalid"));
+    }
+
+    #[test]
+    fn verify_admin_rejects_non_admin_token() {
+        let now = now();
+        let claims = Claims {
+            iat: now.saturating_sub(10),
+            exp: now + 3600,
+            discord_id: 42,
+            admin: false,
+        };
+        let token = claims.sign_with_key(&*PRIVATE_KEY).unwrap();
+
+        assert!(claims_from_token(&token).is_some());
+        assert!(!verify_admin(&token));
+    }
+
+    #[test]
+    fn legacy_token_without_admin_claim_is_not_admin() {
+        let legacy: Claims = serde_json::from_str(r#"{"iat":1,"exp":2,"discord_id":3}"#).unwrap();
+        assert!(!legacy.admin);
+    }
+
+    #[test]
+    fn extract_admin_claims_requires_bearer_and_admin_claim() {
+        let now = now();
+        let admin_claims = Claims {
+            iat: now.saturating_sub(10),
+            exp: now + 3600,
+            discord_id: 7,
+            admin: true,
+        };
+        let user_claims = Claims {
+            admin: false,
+            discord_id: 8,
+            ..admin_claims.clone()
+        };
+        let admin_token = admin_claims.sign_with_key(&*PRIVATE_KEY).unwrap();
+        let user_token = user_claims.sign_with_key(&*PRIVATE_KEY).unwrap();
+
+        assert!(admin_claims_from_header(Some("Bearer nope")).is_none());
+        assert!(admin_claims_from_header(Some(&admin_token)).is_none());
+        assert!(
+            admin_claims_from_header(Some(&format!("Bearer {admin_token}")))
+                .expect("admin token should pass")
+                .admin
+        );
+        assert!(admin_claims_from_header(Some(&format!("Bearer {user_token}"))).is_none());
     }
 }

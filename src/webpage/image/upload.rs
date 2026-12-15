@@ -61,7 +61,7 @@ pub async fn handler(mut payload: Multipart) -> Result<impl Responder, ServerErr
         None => return Ok(HttpResponse::Forbidden().finish()),
     };
 
-    if !auth::verify(&token) {
+    if !auth::verify_admin(&token) {
         return Ok(HttpResponse::Forbidden().finish());
     }
 

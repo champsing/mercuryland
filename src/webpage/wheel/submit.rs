@@ -52,7 +52,7 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         return Ok(HttpResponse::BadRequest().finish());
     }
 
-    if !auth::verify(&request.token) {
+    if !auth::verify_admin(&request.token) {
         return Ok(HttpResponse::Forbidden().finish());
     }
 

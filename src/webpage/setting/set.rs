@@ -16,16 +16,14 @@ pub async fn handler(
     req: HttpRequest,
     request: web::Json<Request>,
 ) -> Result<impl Responder, ServerError> {
-    if !auth::extract_and_verify(&req) {
+    let Some(claims) = auth::extract_admin_claims(&req) else {
         return Ok(HttpResponse::Forbidden().finish());
-    }
+    };
 
     let id = request.id;
     let value = request.value.clone();
 
-    let actor = auth::extract_claims(&req)
-        .map(|claims| Actor::admin(claims.discord_id))
-        .unwrap_or_else(Actor::anonymous);
+    let actor = Actor::admin(claims.discord_id);
 
     let updated = with_transaction_value_audited(move |transaction| {
         let config = match id {

@@ -56,7 +56,7 @@ pub async fn handler(
     req: HttpRequest,
     query: web::Query<Query>,
 ) -> Result<impl Responder, ServerError> {
-    if !auth::extract_and_verify(&req) {
+    if auth::extract_admin_claims(&req).is_none() {
         return Ok(HttpResponse::Forbidden().finish());
     }
 

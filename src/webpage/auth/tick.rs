@@ -1,4 +1,5 @@
 use super::{Claims, PRIVATE_KEY, claims_from_token};
+use crate::config::CONFIG;
 use crate::error::ServerError;
 use actix_web::{HttpResponse, Responder, post, web};
 use jwt::SignWithKey;
@@ -22,6 +23,7 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         iat: now,
         exp: now + 3600,
         discord_id: claims.discord_id,
+        admin: CONFIG.discord.admin.contains(&claims.discord_id),
     };
     let token = refreshed.sign_with_key(&*PRIVATE_KEY)?;
     Ok(HttpResponse::Ok().body(token))
