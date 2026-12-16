@@ -1,5 +1,6 @@
 pub mod discord_oauth;
 pub mod google;
+pub mod link;
 pub mod login;
 pub mod logout;
 pub mod tick;
@@ -72,6 +73,17 @@ pub fn verify_admin(token: &str) -> bool {
     claims_from_token(token).is_some_and(|claims| claims.admin)
 }
 
+/// Extract a Bearer token from the `Authorization` header and return its
+/// claims when the token is valid. Unlike [`extract_admin_claims`], any valid
+/// logged-in token is accepted (the `admin` claim is not required).
+pub fn extract_claims(req: &HttpRequest) -> Option<Claims> {
+    claims_from_header(
+        req.headers()
+            .get("Authorization")
+            .and_then(|value| value.to_str().ok()),
+    )
+}
+
 /// Extract a Bearer token from the `Authorization` header and return its claims
 /// only when the token is valid and carries the `admin` claim.
 pub fn extract_admin_claims(req: &HttpRequest) -> Option<Claims> {
@@ -82,11 +94,14 @@ pub fn extract_admin_claims(req: &HttpRequest) -> Option<Claims> {
     )
 }
 
-fn admin_claims_from_header(header: Option<&str>) -> Option<Claims> {
+fn claims_from_header(header: Option<&str>) -> Option<Claims> {
     header
         .and_then(|value| value.strip_prefix("Bearer "))
         .and_then(claims_from_token)
-        .filter(|claims| claims.admin)
+}
+
+fn admin_claims_from_header(header: Option<&str>) -> Option<Claims> {
+    claims_from_header(header).filter(|claims| claims.admin)
 }
 
 /// Revoke `token` until its `exp`, pruning entries that already expired.
@@ -229,5 +244,34 @@ mod tests {
                 .admin
         );
         assert!(admin_claims_from_header(Some(&format!("Bearer {user_token}"))).is_none());
+    }
+
+    #[test]
+    fn extract_claims_accepts_any_valid_token() {
+        let now = now();
+        let admin_claims = Claims {
+            iat: now.saturating_sub(10),
+            exp: now + 3600,
+            discord_id: 9,
+            admin: true,
+        };
+        let user_claims = Claims {
+            admin: false,
+            discord_id: 10,
+            ..admin_claims.clone()
+        };
+        let admin_token = admin_claims.sign_with_key(&*PRIVATE_KEY).unwrap();
+        let user_token = user_claims.sign_with_key(&*PRIVATE_KEY).unwrap();
+
+        let admin = claims_from_header(Some(&format!("Bearer {admin_token}")))
+            .expect("admin token should pass");
+        assert_eq!(admin.discord_id, 9);
+        let user = claims_from_header(Some(&format!("Bearer {user_token}")))
+            .expect("non-admin token should also pass");
+        assert_eq!(user.discord_id, 10);
+
+        assert!(claims_from_header(Some("Bearer nope")).is_none());
+        assert!(claims_from_header(Some(&admin_token)).is_none());
+        assert!(claims_from_header(None).is_none());
     }
 }

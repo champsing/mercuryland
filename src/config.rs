@@ -51,11 +51,7 @@ where
     let client_id = required(&get, "DISCORD_OAUTH_CLIENT_ID")?;
     let client_secret = required(&get, "DISCORD_OAUTH_CLIENT_SECRET")?;
     let redirect_uri = required(&get, "DISCORD_OAUTH_REDIRECT_URI")?;
-    let web_origin = get("WEB_ORIGIN")
-        .ok()
-        .map(|value| value.trim().trim_end_matches('/').to_string())
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| DEFAULT_WEB_ORIGIN.to_string());
+    let web_origin = web_origin_from(&get);
 
     Ok(DiscordOAuthConfig {
         client_id,
@@ -63,6 +59,44 @@ where
         redirect_uri,
         web_origin,
     })
+}
+
+/// Read the frontend origin the OAuth callbacks redirect back to.
+///
+/// Optional; defaults to [`DEFAULT_WEB_ORIGIN`]. Shared by the Discord login
+/// flow and both YouTube link flows.
+pub fn web_origin() -> String {
+    web_origin_from(|name| env::var(name))
+}
+
+fn web_origin_from<F>(get: F) -> String
+where
+    F: Fn(&str) -> Result<String, env::VarError>,
+{
+    get("WEB_ORIGIN")
+        .ok()
+        .map(|value| value.trim().trim_end_matches('/').to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| DEFAULT_WEB_ORIGIN.to_string())
+}
+
+/// Read the Google OAuth redirect URI used by the YouTube link flow.
+///
+/// Required; returns `Err` instead of panicking when the variable is missing,
+/// so the web handler can respond with 503.
+pub fn google_oauth_redirect_uri() -> Result<String, String> {
+    google_oauth_redirect_uri_from(|name| env::var(name))
+}
+
+fn google_oauth_redirect_uri_from<F>(get: F) -> Result<String, String>
+where
+    F: Fn(&str) -> Result<String, env::VarError>,
+{
+    get("GOOGLE_OAUTH_REDIRECT_URI")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "GOOGLE_OAUTH_REDIRECT_URI environment variable not set".to_string())
 }
 
 pub static CONFIG: LazyLock<Config> = LazyLock::new(|| {
@@ -165,5 +199,39 @@ mod tests {
 
         assert_eq!(config.client_id, "client-id");
         assert_eq!(config.web_origin, "https://web.example");
+    }
+
+    #[test]
+    fn google_oauth_redirect_uri_is_required() {
+        let result = google_oauth_redirect_uri_from(|_| Err(env::VarError::NotPresent));
+        let err = result.expect_err("missing setting should be an error");
+        assert!(err.contains("GOOGLE_OAUTH_REDIRECT_URI"));
+    }
+
+    #[test]
+    fn google_oauth_redirect_uri_is_trimmed() {
+        let value = google_oauth_redirect_uri_from(|name| match name {
+            "GOOGLE_OAUTH_REDIRECT_URI" => {
+                Ok(" https://api.example/v1/auth/google/callback ".to_string())
+            }
+            _ => Err(env::VarError::NotPresent),
+        })
+        .expect("required variable is present");
+        assert_eq!(value, "https://api.example/v1/auth/google/callback");
+    }
+
+    #[test]
+    fn web_origin_defaults_and_trims_slash() {
+        assert_eq!(
+            web_origin_from(|_| Err(env::VarError::NotPresent)),
+            DEFAULT_WEB_ORIGIN
+        );
+        assert_eq!(
+            web_origin_from(|name| match name {
+                "WEB_ORIGIN" => Ok("https://web.example/".to_string()),
+                _ => Err(env::VarError::NotPresent),
+            }),
+            "https://web.example"
+        );
     }
 }

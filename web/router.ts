@@ -1,5 +1,7 @@
 import Contact from "@components/contact/Contact.vue";
 import DiscordCallback from "@components/login/DiscordCallback.vue";
+import LinkPage from "@components/link/LinkPage.vue";
+import LinkResult from "@components/link/LinkResult.vue";
 import NotFound from "@components/NotFound.vue";
 import Penalty from "@components/penalty/Penalty.vue";
 import Server from "@components/server/Server.vue";
@@ -27,6 +29,9 @@ const routes: RouteRecordRaw[] = [
     { path: "/tos", component: ToS },
     { path: "/privacy", component: Privacy },
     { path: "/leaderboard", component: Leaderboard },
+    // /link/result must be matched before /link so it is not swallowed by it.
+    { path: "/link/result", component: LinkResult },
+    { path: "/link", component: LinkPage },
     { path: "/settings", component: Setting },
     { path: "/settings/audit", component: Audit },
     { path: "/auth/callback", component: DiscordCallback },

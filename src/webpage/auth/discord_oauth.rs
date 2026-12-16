@@ -1,14 +1,13 @@
-use super::{Claims, PRIVATE_KEY};
+use super::{
+    Claims, PRIVATE_KEY,
+    link::{link_channel, link_result_redirect, redirect_response, take_link_intent},
+};
 use crate::{
     audit::{self, Actor, AuditRecord, Category},
     config::{CONFIG, DiscordOAuthConfig, discord_oauth_config},
     error::ServerError,
 };
-use actix_web::{
-    HttpRequest, HttpResponse, get,
-    http::header::{self, HeaderValue},
-    web,
-};
+use actix_web::{HttpRequest, HttpResponse, get, web};
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use jwt::SignWithKey;
 use rand::RngCore;
@@ -24,6 +23,7 @@ const STATE_TTL_MINUTES: i64 = 10;
 const DISCORD_AUTHORIZE_URL: &str = "https://discord.com/oauth2/authorize";
 const DISCORD_TOKEN_URL: &str = "https://discord.com/api/v10/oauth2/token";
 const DISCORD_USER_URL: &str = "https://discord.com/api/v10/users/@me";
+const DISCORD_CONNECTIONS_URL: &str = "https://discord.com/api/v10/users/@me/connections";
 
 #[derive(Debug, Clone)]
 struct PendingState {
@@ -75,14 +75,6 @@ fn authorize_url(config: &DiscordOAuthConfig, state: &str) -> Result<String, Str
     )
     .map(|url| url.to_string())
     .map_err(|err| format!("invalid Discord authorize URL: {err}"))
-}
-
-fn redirect_response(location: &str) -> Result<HttpResponse, ServerError> {
-    let header = HeaderValue::from_str(location)
-        .map_err(|err| ServerError::Internal(format!("invalid redirect URL: {err}")))?;
-    Ok(HttpResponse::Found()
-        .insert_header((header::LOCATION, header))
-        .finish())
 }
 
 #[get("/v1/auth/discord/start")]
@@ -189,6 +181,52 @@ async fn fetch_discord_id(access_token: &str) -> Result<u64, String> {
         .map_err(|err| format!("Discord user id invalid: {err}"))
 }
 
+#[derive(Debug, Deserialize)]
+struct DiscordConnection {
+    #[serde(rename = "type")]
+    kind: String,
+    id: String,
+    name: String,
+    #[serde(default)]
+    revoked: bool,
+}
+
+/// Parse the Discord connections payload and return the YouTube connection.
+///
+/// Discord's `connections` endpoint lists the third-party accounts the user
+/// has linked in their Discord settings as a bare JSON array; the first
+/// non-revoked entry with `type == "youtube"` carries the YouTube channel ID
+/// in `id` and the channel name in `name`.
+fn find_youtube_connection(payload: &str) -> Result<Option<DiscordConnection>, String> {
+    let connections: Vec<DiscordConnection> = serde_json::from_str(payload)
+        .map_err(|err| format!("Discord connections response invalid JSON: {err}"))?;
+    Ok(connections
+        .into_iter()
+        .find(|connection| connection.kind == "youtube" && !connection.revoked))
+}
+
+async fn fetch_youtube_connection(access_token: &str) -> Result<Option<DiscordConnection>, String> {
+    let response = reqwest::Client::new()
+        .get(DISCORD_CONNECTIONS_URL)
+        .bearer_auth(access_token)
+        .send()
+        .await
+        .map_err(|err| format!("Discord connections request failed: {err}"))?;
+
+    let status = response.status();
+    let body = response
+        .text()
+        .await
+        .map_err(|err| format!("Discord connections response read failed: {err}"))?;
+    if !status.is_success() {
+        return Err(format!(
+            "Discord connections endpoint returned {status}: {body}"
+        ));
+    }
+
+    find_youtube_connection(&body)
+}
+
 #[get("/v1/auth/discord/callback")]
 pub async fn callback_handler(
     req: HttpRequest,
@@ -205,19 +243,36 @@ pub async fn callback_handler(
     let Some(state) = query.state.as_deref().filter(|value| !value.is_empty()) else {
         return Ok(HttpResponse::Forbidden().body("登入狀態無效或已過期"));
     };
-    let state_valid = {
+
+    let login_state_valid = {
         let mut states = STATES.lock().unwrap_or_else(|err| err.into_inner());
         take_state(&mut states, state, Utc::now())
     };
-    if !state_valid {
-        return Ok(HttpResponse::Forbidden().body("登入狀態無效或已過期"));
+    if login_state_valid {
+        return login_callback(req, &config, query.code.as_deref()).await;
     }
 
-    let Some(code) = query.code.as_deref().filter(|value| !value.is_empty()) else {
+    // Not a login state: it might be a channel-link intent created by
+    // `POST /v1/link/start` or the Discord `/link` command.
+    if let Some(discord_id) = take_link_intent(state, Utc::now()) {
+        return link_callback(&config, query.code.as_deref(), discord_id).await;
+    }
+
+    Ok(HttpResponse::Forbidden().body("登入狀態無效或已過期"))
+}
+
+/// Finish the login flow: exchange the code for a Discord identity, sign a
+/// JWT and redirect to the frontend callback page.
+async fn login_callback(
+    req: HttpRequest,
+    config: &DiscordOAuthConfig,
+    code: Option<&str>,
+) -> Result<HttpResponse, ServerError> {
+    let Some(code) = code.filter(|value| !value.is_empty()) else {
         return Ok(HttpResponse::BadRequest().body("缺少授權碼"));
     };
 
-    let access_token = match exchange_code(&config, code).await {
+    let access_token = match exchange_code(config, code).await {
         Ok(token) => token,
         Err(err) => {
             log::error!("Discord OAuth token exchange failed: {err}");
@@ -267,6 +322,82 @@ pub async fn callback_handler(
     redirect_response(&location)
 }
 
+/// Finish the channel-link flow started with the `identify connections`
+/// scopes: read the YouTube connection attached to the Discord account and
+/// bind it to `discord_id`, then redirect to the frontend result page.
+async fn link_callback(
+    config: &DiscordOAuthConfig,
+    code: Option<&str>,
+    discord_id: u64,
+) -> Result<HttpResponse, ServerError> {
+    let Some(code) = code.filter(|value| !value.is_empty()) else {
+        log::error!("Discord link callback missing authorization code");
+        return link_result_redirect(
+            config.web_origin.as_str(),
+            "error",
+            &[("reason", "exchange_failed")],
+        );
+    };
+
+    let access_token = match exchange_code(config, code).await {
+        Ok(token) => token,
+        Err(err) => {
+            log::error!("Discord link token exchange failed: {err}");
+            return link_result_redirect(
+                config.web_origin.as_str(),
+                "error",
+                &[("reason", "exchange_failed")],
+            );
+        }
+    };
+
+    let connection = match fetch_youtube_connection(&access_token).await {
+        Ok(connection) => connection,
+        Err(err) => {
+            log::error!("Discord link connections fetch failed: {err}");
+            return link_result_redirect(
+                config.web_origin.as_str(),
+                "error",
+                &[("reason", "exchange_failed")],
+            );
+        }
+    };
+
+    let Some(connection) = connection else {
+        return link_result_redirect(
+            config.web_origin.as_str(),
+            "error",
+            &[("reason", "no_youtube_connection")],
+        );
+    };
+
+    match link_channel(
+        discord_id,
+        &connection.id,
+        Some(&connection.name),
+        "web:discord_connections",
+    )
+    .await
+    {
+        Ok(()) => link_result_redirect(
+            config.web_origin.as_str(),
+            "ok",
+            &[("channel", connection.id.as_str())],
+        ),
+        Err(err) => {
+            log::error!(
+                "Discord link failed to bind channel {}: {err}",
+                connection.id
+            );
+            link_result_redirect(
+                config.web_origin.as_str(),
+                "error",
+                &[("reason", "link_failed")],
+            )
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -278,6 +409,36 @@ mod tests {
             redirect_uri: "https://api.example.com/v1/auth/discord/callback".to_string(),
             web_origin: "https://www.example.com".to_string(),
         }
+    }
+
+    #[test]
+    fn find_youtube_connection_picks_first_active_youtube_entry() {
+        let payload = r#"[
+            {"id":"0001","name":"twitchy","type":"twitch","revoked":false},
+            {"id":"UC_old_channel","name":"舊頻道","type":"youtube","revoked":true},
+            {"id":"UC_active_channel","name":"水星頻道","type":"youtube","revoked":false}
+        ]"#;
+
+        let connection = find_youtube_connection(payload)
+            .expect("payload should parse")
+            .expect("youtube connection should exist");
+        assert_eq!(connection.id, "UC_active_channel");
+        assert_eq!(connection.name, "水星頻道");
+    }
+
+    #[test]
+    fn find_youtube_connection_returns_none_without_youtube() {
+        let payload = r#"[{"id":"0001","name":"twitchy","type":"twitch","revoked":false}]"#;
+        let connection = find_youtube_connection(payload).expect("payload should parse");
+        assert!(connection.is_none());
+
+        let empty = find_youtube_connection("[]").expect("empty payload should parse");
+        assert!(empty.is_none());
+    }
+
+    #[test]
+    fn find_youtube_connection_rejects_malformed_payload() {
+        assert!(find_youtube_connection("not json").is_err());
     }
 
     #[test]

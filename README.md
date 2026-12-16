@@ -16,7 +16,7 @@
 
 後端是一個 **Rust** 二進位檔（edition 2024），在 tokio 執行環境中並行運行三個任務：
 
-1. **Web API**：actix-web，監聽 `0.0.0.0:8080`，提供 28 條已註冊的 `/v1` 路由。
+1. **Web API**：actix-web，監聽 `0.0.0.0:8080`，提供 30 條已註冊的 `/v1` 路由。
 2. **Discord 機器人**：poise / serenity，提供 10 個頂層斜線指令（含子指令共 20 個）。
 3. **YouTube 監聽器**：每 60 秒檢查直播狀態，透過 YouTube Data API v3 讀取聊天室並即時計幣。
 
@@ -74,7 +74,7 @@
 |  webpage::run |  |  discord::run  |  |    youtube::run     |
 |  actix-web 4  |  | poise/serenity |  | YouTube Data API v3 |
 |  HTTP :8080   |  |  10 個頂層指令  |  | 直播聊天室監聽 (60s)  |
-|  25 條 API    |  |  20 個含子指令  |  | 水星幣即時計幣       |
+|  30 條 API    |  |  20 個含子指令  |  | 水星幣即時計幣       |
 +---------------+  +----------------+  +---------------------+
 ```
 
@@ -223,22 +223,24 @@
 
 ## 前端頁面
 
-| 路由              | 頁面        | 說明                                                 |
-| ----------------- | ----------- | ---------------------------------------------------- |
-| `/`               | Welcome     | 五張投影片的歡迎頁                                   |
-| `/server`         | Server      | 加入伺服／法規與資料／地圖檔                         |
-| `/vod`            | VOD         | 直播隨選、TAG 篩選與時數計算                         |
-| `/penalty`        | Penalty     | 列表／統計／圖例                                     |
-| `/contact`        | Contact     | 聯絡我們                                             |
-| `/wheel`          | Wheel       | 加權幸運轉盤                                         |
-| `/tos`            | ToS         | 服務條款                                             |
-| `/privacy`        | Privacy     | 隱私權政策                                           |
-| `/leaderboard`    | Leaderboard | 水星幣排行與前三名頒獎台                             |
-| `/settings`       | Setting     | 管理員設定（導覽列僅在登入後顯示）                   |
-| `/settings/audit` | Audit       | 稽核紀錄頁，管理員，從設定頁的按鈕進入，不在主導覽列 |
-| 其他路徑          | NotFound    | `/:pathMatch(.*)*` 的 404 頁面                       |
+| 路由              | 頁面        | 說明                                                                         |
+| ----------------- | ----------- | ---------------------------------------------------------------------------- |
+| `/`               | Welcome     | 五張投影片的歡迎頁                                                           |
+| `/server`         | Server      | 加入伺服／法規與資料／地圖檔                                                 |
+| `/vod`            | VOD         | 直播隨選、TAG 篩選與時數計算                                                 |
+| `/penalty`        | Penalty     | 列表／統計／圖例                                                             |
+| `/contact`        | Contact     | 聯絡我們                                                                     |
+| `/wheel`          | Wheel       | 加權幸運轉盤                                                                 |
+| `/tos`            | ToS         | 服務條款                                                                     |
+| `/privacy`        | Privacy     | 隱私權政策                                                                   |
+| `/leaderboard`    | Leaderboard | 水星幣排行與前三名頒獎台                                                     |
+| `/link`           | LinkPage    | 連結 YouTube 頻道：選擇 Discord `connections` 或 Google OAuth 授權（需登入） |
+| `/link/result`    | LinkResult  | OAuth 連結結果頁（成功顯示頻道 ID，失敗顯示對應訊息）                        |
+| `/settings`       | Setting     | 管理員設定（導覽列僅在登入後顯示）                                           |
+| `/settings/audit` | Audit       | 稽核紀錄頁，管理員，從設定頁的按鈕進入，不在主導覽列                         |
+| 其他路徑          | NotFound    | `/:pathMatch(.*)*` 的 404 頁面                                               |
 
-> 路由定義在 `web/router.ts`，共 11 個頁面路由，另有 `/setting` → `/settings` 的重新導向與 1 個 catch-all。
+> 路由定義在 `web/router.ts`，共 14 個頁面路由，另有 `/setting` → `/settings` 的重新導向與 1 個 catch-all。
 
 ---
 
@@ -254,14 +256,23 @@
 
 ### 認證
 
-| 方法 | 路徑                        | 說明                                                  | 權限 |
-| ---- | --------------------------- | ----------------------------------------------------- | ---- |
-| GET  | `/v1/ping`                  | 健康檢查                                              | 公開 |
-| GET  | `/v1/auth/discord/start`    | 產生一次性 state 並導向 Discord OAuth2 授權頁         | 公開 |
-| GET  | `/v1/auth/discord/callback` | 以授權碼換取 Discord 身分、簽發 JWT 並導回前端        | 公開 |
-| POST | `/v1/auth/login`            | 以 Discord `/auth` 驗證碼換取 JWT（舊版備用流程）     | 公開 |
-| POST | `/v1/auth/tick`             | JWT 續期（新的 1 小時有效期，重新計算 `admin` claim） | 公開 |
-| POST | `/v1/auth/logout`           | 撤銷 JWT（記憶體內登出）                              | 公開 |
+| 方法 | 路徑                        | 說明                                                                                                    | 權限 |
+| ---- | --------------------------- | ------------------------------------------------------------------------------------------------------- | ---- |
+| GET  | `/v1/ping`                  | 健康檢查                                                                                                | 公開 |
+| GET  | `/v1/auth/discord/start`    | 產生一次性 state 並導向 Discord OAuth2 授權頁                                                           | 公開 |
+| GET  | `/v1/auth/discord/callback` | 以授權碼換取 Discord 身分：state 對應登入流程時簽發 JWT 並導回前端；對應連結流程時改為綁定 YouTube 頻道 | 公開 |
+| POST | `/v1/auth/login`            | 以 Discord `/auth` 驗證碼換取 JWT（舊版備用流程）                                                       | 公開 |
+| POST | `/v1/auth/tick`             | JWT 續期（新的 1 小時有效期，重新計算 `admin` claim）                                                   | 公開 |
+| POST | `/v1/auth/logout`           | 撤銷 JWT（記憶體內登出）                                                                                | 公開 |
+
+### 頻道連結
+
+| 方法 | 路徑                       | 說明                                                                                                 | 權限       |
+| ---- | -------------------------- | ---------------------------------------------------------------------------------------------------- | ---------- |
+| POST | `/v1/link/start`           | 依 body 的 `provider`（`discord` 或 `google`）建立一次性 link intent，回傳 `{"url": ...}` 授權網址   | 登入使用者 |
+| GET  | `/v1/auth/google/callback` | Google OAuth2 回呼：以授權碼取得該 Google 帳號旗下的 YouTube 頻道並完成綁定，302 導回 `/link/result` | 公開       |
+
+> 兩條連結路徑（Discord `connections` scope 與 Google `youtube.readonly` scope）最後都走同一個綁定服務，成功或失敗都會導向前端 `/link/result` 頁面。
 
 ### 轉盤
 
@@ -315,7 +326,7 @@
 | GET  | `/v1/audit/list`   | 稽核日誌列表（`?from=&to=&category=&actor=&action=&limit=&offset=`；`from`／`to` 為含端點的 `YYYY-MM-DD`，最長 366 天；相容舊版 `?date=`；回傳 `X-Total-Count`） | 管理員 |
 | GET  | `/v1/audit/actors` | 依 Discord／YouTube ID 查詢頭像與名稱（`?ids=`／`?youtube=` 逗號分隔，各上限 100 個）                                                                            | 管理員 |
 
-> 已註冊路由共 **28 條**。管理員判定方式：管理員 API 只接受 JWT 中 `admin: true` 的 claim；此 claim 於登入時依 `data/config.json` 的 `discord.admin` 清單計算，並在每次 `/v1/auth/tick` 續期時重新計算。
+> 已註冊路由共 **30 條**。管理員判定方式：管理員 API 只接受 JWT 中 `admin: true` 的 claim；此 claim 於登入時依 `data/config.json` 的 `discord.admin` 清單計算，並在每次 `/v1/auth/tick` 續期時重新計算。
 
 ---
 
@@ -323,24 +334,24 @@
 
 機器人以 poise / serenity 實作，使用全域斜線指令，指令描述與回應皆為繁體中文。共有 10 個頂層指令、20 個含子指令。
 
-| 指令                 | 說明                                                                 |
-| -------------------- | -------------------------------------------------------------------- |
-| `/auth`              | （管理）產生 8 碼英數驗證碼（舊版登入備用，30 分鐘內有效、單次使用） |
-| `/coin`              | 查詢自己或指定 YouTube 頻道的水星幣餘額                              |
-| `/give`              | （管理）給予或扣除指定使用者的水星幣                                 |
-| `/link`              | 連結 Discord 與 YouTube 頻道；同一 Discord 帳號僅能連結一個頻道      |
-| `/unlink`            | 解除 Discord 與 YouTube 頻道連結                                     |
-| `/help`              | 顯示指令教學                                                         |
-| `/refund close`      | （管理）關閉退款討論串                                               |
-| `/refund reopen`     | （管理）重新開啟退款討論串                                           |
-| `/purchase booster`  | 購買懲罰加倍卡（等級 2–9 + 懲罰內容），公告於水星幣頻道              |
-| `/purchase overtime` | 購買加班台時數（小時 + 留言），每小時 1000 水星幣                    |
-| `/vote nominate`     | 提名投票選項                                                         |
-| `/vote revoke`       | 撤回提名                                                             |
-| `/vote deadline`     | 設定投票截止時間                                                     |
-| `/vote conclude`     | 結算投票結果                                                         |
-| `/vote clear`        | 清除投票資料                                                         |
-| `/anonymous create`  | **已停用**（匿名頻道功能不再載入 Discord bot）                       |
+| 指令                 | 說明                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/auth`              | （管理）產生 8 碼英數驗證碼（舊版登入備用，30 分鐘內有效、單次使用）                                                                        |
+| `/coin`              | 查詢自己或指定 YouTube 頻道的水星幣餘額                                                                                                     |
+| `/give`              | （管理）給予或扣除指定使用者的水星幣                                                                                                        |
+| `/link`              | 連結 Discord 與 YouTube 頻道；未連結時以私密訊息回覆兩條 OAuth 授權連結（Discord `connections` 或 Google），不再使用 Device Flow 私訊驗證碼 |
+| `/unlink`            | 解除 Discord 與 YouTube 頻道連結                                                                                                            |
+| `/help`              | 顯示指令教學                                                                                                                                |
+| `/refund close`      | （管理）關閉退款討論串                                                                                                                      |
+| `/refund reopen`     | （管理）重新開啟退款討論串                                                                                                                  |
+| `/purchase booster`  | 購買懲罰加倍卡（等級 2–9 + 懲罰內容），公告於水星幣頻道                                                                                     |
+| `/purchase overtime` | 購買加班台時數（小時 + 留言），每小時 1000 水星幣                                                                                           |
+| `/vote nominate`     | 提名投票選項                                                                                                                                |
+| `/vote revoke`       | 撤回提名                                                                                                                                    |
+| `/vote deadline`     | 設定投票截止時間                                                                                                                            |
+| `/vote conclude`     | 結算投票結果                                                                                                                                |
+| `/vote clear`        | 清除投票資料                                                                                                                                |
+| `/anonymous create`  | **已停用**（匿名頻道功能不再載入 Discord bot）                                                                                              |
 
 > `/link` 有 2 小時的使用冷卻。YouTube 聊天室也支援文字指令 `/purchase booster <等級> <內容>`，由監聽器直接處理。
 
@@ -478,6 +489,15 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 
 管理員身分由 `data/config.json` 的 `discord.admin` 陣列決定，登入時寫入 JWT 的 `admin` claim；所有管理員 API 只認 token 中的 `admin` claim，不再於每次請求查詢名單，因此修改 `data/config.json` 並重啟後，最慢會在下次續期（10 分鐘內）生效。
 
+### 連結 YouTube 頻道
+
+Discord 帳號與 YouTube 頻道的綁定已從 Device Flow（驗證碼）改為兩條 OAuth 授權路徑，兩條共用同一組一次性 link intent（10 分鐘有效、單次使用）與同一個綁定服務，成功寫入 `user.link` 稽核紀錄：
+
+1. **透過 Discord 連結**：前端呼叫 `POST /v1/link/start`（`provider: "discord"`，需有效 JWT），取得導向 Discord 授權頁的網址（`scope=identify connections`，與登入共用同一個 callback）。使用者需先在 Discord 使用者設定 → 連結 頁面綁定 YouTube。callback 時後端呼叫 Discord 的 `GET /users/@me/connections`，找出 `type == "youtube"` 的 connection（`id` 即 YouTube 頻道 ID、`name` 為頻道名稱）完成綁定。
+2. **透過 Google 授權**：前端呼叫 `POST /v1/link/start`（`provider: "google"`），取得導向 Google 帳號登入頁的網址（`scope=https://www.googleapis.com/auth/youtube.readonly`；client 設定沿用 `YOUTUBE_TOKEN`，回呼網址來自 `GOOGLE_OAUTH_REDIRECT_URI`）。callback 時後端呼叫 `GET /youtube/v3/channels?part=snippet&mine=true` 取得該帳號旗下的頻道完成綁定。
+
+Discord 的 `/link` 指令不再私訊 Device Flow 驗證碼，改為直接回覆上述兩條授權連結（ephemeral 訊息，各綁定一組 link intent）。無論從網頁或 Discord 進入，結果都會導向前端 `/link/result` 頁面（成功顯示頻道 ID；失敗依 `reason` 顯示對應訊息）。
+
 ---
 
 ## 本地開發
@@ -493,15 +513,16 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 
 在專案根目錄建立 `.env`（已列入 `.gitignore`）：
 
-| 變數                          | 說明                                                                    |
-| ----------------------------- | ----------------------------------------------------------------------- |
-| `DISCORD_TOKEN`               | Discord Bot Token                                                       |
-| `YOUTUBE_TOKEN`               | YouTube OAuth 用戶端密鑰 JSON（Device Flow 使用）                       |
-| `DISCORD_OAUTH_CLIENT_ID`     | Discord OAuth2 用戶端 ID（必填，缺少時登入端點回 503）                  |
-| `DISCORD_OAUTH_CLIENT_SECRET` | Discord OAuth2 用戶端密鑰（必填）                                       |
-| `DISCORD_OAUTH_REDIRECT_URI`  | Discord OAuth2 回呼網址（必填，需與 Discord Developer Portal 設定一致） |
-| `WEB_ORIGIN`                  | 登入完成後導回的前端來源；可選，預設 `https://www.mercuryland.pp.ua`    |
-| `AUDIT_LOG_DIR`               | 稽核日誌目錄；預設為相對於工作目錄的 `logs`                             |
+| 變數                          | 說明                                                                                                   |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `DISCORD_TOKEN`               | Discord Bot Token                                                                                      |
+| `YOUTUBE_TOKEN`               | YouTube OAuth 用戶端密鑰 JSON（監聽器 Device Flow 與 Google 連結流程共用）                             |
+| `DISCORD_OAUTH_CLIENT_ID`     | Discord OAuth2 用戶端 ID（必填，缺少時登入／連結端點回 503）                                           |
+| `DISCORD_OAUTH_CLIENT_SECRET` | Discord OAuth2 用戶端密鑰（必填）                                                                      |
+| `DISCORD_OAUTH_REDIRECT_URI`  | Discord OAuth2 回呼網址（必填，需與 Discord Developer Portal 設定一致；登入與連結共用同一個 callback） |
+| `GOOGLE_OAUTH_REDIRECT_URI`   | Google OAuth2 回呼網址（連結流程必填，需與 Google Cloud Console 設定一致；缺少時連結端點回 503）       |
+| `WEB_ORIGIN`                  | 登入／連結完成後導回的前端來源；可選，預設 `https://www.mercuryland.pp.ua`                             |
+| `AUDIT_LOG_DIR`               | 稽核日誌目錄；預設為相對於工作目錄的 `logs`                                                            |
 
 `cargo dev` 會透過 `cargo-dotenv` 自動載入根目錄的 `.env`；直接跑 `cargo run` 不會讀取 `.env`，需要先把變數匯出到環境。
 
@@ -582,7 +603,7 @@ npx vue-tsc --noEmit
 npm run format:check
 ```
 
-目前共有 **9 個測試檔、94 個測試**。
+目前共有 **18 個測試檔、193 個測試**。
 
 > `check.yml` 目前執行 Rust 測試、格式檢查、前端型別檢查與建置；**尚未**執行 `npm test`。送出 PR 前請在本機手動跑一次。
 
@@ -758,7 +779,7 @@ compose 片段：
 mercuryland/
 ├── web/                              # Vue 3 前端
 │   ├── main.ts                       # 應用程式進入點（Vuestic、router、全域樣式）
-│   ├── router.ts                     # 11 個頁面路由、/setting → /settings 重新導向、1 個 404 catch-all
+│   ├── router.ts                     # 14 個頁面路由、/setting → /settings 重新導向、1 個 404 catch-all
 │   ├── App.vue                       # 導覽列、登入、footer 與 router-view
 │   ├── Leaderboard.vue               # 水星排行（前 50 名、前三名頒獎台）
 │   ├── NotFound.vue                  # 404 頁面
@@ -774,6 +795,7 @@ mercuryland/
 │   │   ├── wheel/                    # 幸運轉盤與 Spinner
 │   │   ├── setting/                  # 設定頁、SettingCard、稽核紀錄頁（Audit）
 │   │   ├── login/                    # 管理員登入／登出
+│   │   ├── link/                     # 連結 YouTube 頻道頁與 OAuth 結果頁
 │   │   ├── contact/                  # 聯絡我們
 │   │   └── law/                      # 服務條款、隱私權政策
 │   ├── composables/                  # axios、authState、penalty、vod、storage、viewMode 等
@@ -789,7 +811,7 @@ mercuryland/
 │   ├── audit.rs                      # JSONL 稽核日誌寫入器（每日依分類分檔）
 │   ├── webpage/                      # actix-web API
 │   │   ├── mod.rs                    # 25 條路由註冊、CORS、匿名快取啟動
-│   │   ├── auth/                     # Discord OAuth、login、tick、JWT 驗證
+│   │   ├── auth/                     # Discord OAuth（登入＋連結）、Google OAuth 連結回呼、link intent、login、tick、JWT 驗證
 │   │   ├── wheel/                    # submit（update.rs 未編譯）
 │   │   ├── video/                    # VOD CRUD、metadata、批次上傳
 │   │   ├── penalty/                  # 懲罰 CRUD、詳情、歷史
@@ -823,14 +845,14 @@ mercuryland/
 
 ## 第三方整合
 
-| 服務                    | 用途                                                         |
-| ----------------------- | ------------------------------------------------------------ |
-| **Discord**             | 機器人、斜線指令、OAuth2 登入、公告、匿名頻道與退款流程      |
-| **YouTube Data API v3** | 直播偵測、聊天室訊息讀取（60 秒輪詢）、OAuth 2.0 Device Flow |
-| **YouTube 直播頁面**    | 由 `/channel/{id}/live` 的 HTML 解析直播 video ID            |
-| **Cloudflare Pages**    | 前端靜態託管與自動部署                                       |
-| **Cloudflare Tunnel**   | 後端 SSH 部署隧道與 `api.mercuryland.pp.ua` 反向代理         |
-| **Google Fonts**        | Source Sans Pro、Playfair Display、Material Icons            |
+| 服務                    | 用途                                                                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Discord**             | 機器人、斜線指令、OAuth2 登入、公告、匿名頻道與退款流程                                                                                          |
+| **YouTube Data API v3** | 直播偵測、聊天室訊息讀取（60 秒輪詢）、OAuth 2.0 Device Flow（監聽器）；頻道連結改走 Discord `connections` 與 Google OAuth（`youtube.readonly`） |
+| **YouTube 直播頁面**    | 由 `/channel/{id}/live` 的 HTML 解析直播 video ID                                                                                                |
+| **Cloudflare Pages**    | 前端靜態託管與自動部署                                                                                                                           |
+| **Cloudflare Tunnel**   | 後端 SSH 部署隧道與 `api.mercuryland.pp.ua` 反向代理                                                                                             |
+| **Google Fonts**        | Source Sans Pro、Playfair Display、Material Icons                                                                                                |
 
 ---
 
