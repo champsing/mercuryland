@@ -9,7 +9,7 @@ pub struct Query {
     pub id: i32,
 }
 
-#[get("/api/setting/config")]
+#[get("/v1/setting/config")]
 pub async fn handler(
     req: HttpRequest,
     query: web::Query<Query>,

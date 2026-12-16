@@ -85,7 +85,7 @@ fn redirect_response(location: &str) -> Result<HttpResponse, ServerError> {
         .finish())
 }
 
-#[get("/api/auth/discord/start")]
+#[get("/v1/auth/discord/start")]
 pub async fn start_handler() -> HttpResponse {
     let config = match discord_oauth_config() {
         Ok(config) => config,
@@ -189,7 +189,7 @@ async fn fetch_discord_id(access_token: &str) -> Result<u64, String> {
         .map_err(|err| format!("Discord user id invalid: {err}"))
 }
 
-#[get("/api/auth/discord/callback")]
+#[get("/v1/auth/discord/callback")]
 pub async fn callback_handler(
     req: HttpRequest,
     query: web::Query<CallbackQuery>,
@@ -251,7 +251,7 @@ pub async fn callback_handler(
     };
     audit::record(
         AuditRecord::new(Category::Auth, actor, "auth.login")
-            .source("web:/api/auth/discord/callback")
+            .source("web:/v1/auth/discord/callback")
             .extra(json!({
                 "via": "discord_oauth",
                 "admin": admin,
@@ -275,7 +275,7 @@ mod tests {
         DiscordOAuthConfig {
             client_id: "1234567890".to_string(),
             client_secret: "super-secret".to_string(),
-            redirect_uri: "https://api.example.com/api/auth/discord/callback".to_string(),
+            redirect_uri: "https://api.example.com/v1/auth/discord/callback".to_string(),
             web_origin: "https://www.example.com".to_string(),
         }
     }
@@ -352,7 +352,7 @@ mod tests {
         assert_eq!(params.get("state").map(String::as_str), Some("abc123"));
         assert_eq!(
             params.get("redirect_uri").map(String::as_str),
-            Some("https://api.example.com/api/auth/discord/callback")
+            Some("https://api.example.com/v1/auth/discord/callback")
         );
         // The redirect URI must be percent-encoded in the raw query string.
         assert!(url.contains("redirect_uri=https%3A%2F%2Fapi.example.com"));

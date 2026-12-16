@@ -40,7 +40,7 @@ pub struct Query {
     pub offset: Option<usize>,
 }
 
-#[get("/api/audit/list")]
+#[get("/v1/audit/list")]
 pub async fn handler(
     req: HttpRequest,
     query: web::Query<Query>,

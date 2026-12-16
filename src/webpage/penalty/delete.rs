@@ -12,7 +12,7 @@ pub struct Request {
     pub id: i64,
 }
 
-#[post("/api/penalty/delete")]
+#[post("/v1/penalty/delete")]
 pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, ServerError> {
     let request = request.into_inner();
 
@@ -38,7 +38,7 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
             .target("penalty", penalty.id)
             .before(&penalty)
             .extra(json!({ "reindexed": report.reindexed }))
-            .source("web:/api/penalty/delete");
+            .source("web:/v1/penalty/delete");
 
         Ok((true, vec![record]))
     })

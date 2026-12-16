@@ -148,7 +148,7 @@ async function save() {
         uploadError.value = null;
 
         const response = await api.post<{ url: string }>(
-            `/api/image/upload`,
+            `/v1/image/upload`,
             formData,
         );
 

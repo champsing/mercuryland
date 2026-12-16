@@ -49,7 +49,7 @@ export function formatDetailHtml(detailContent?: string): string {
             let attributes = selfClosing ? raw.replace(/\/\s*$/, "") : raw;
 
             attributes = attributes.replace(
-                /src=(['"])(\/api\/image\/[^'"]+)\1/,
+                /src=(['"])(\/v1\/image\/[^'"]+)\1/,
                 (_src, quote, path) => `src=${quote}${base}${path}${quote}`,
             );
             // Require an attribute boundary so `data-loading=` / `data-decoding=`
@@ -76,7 +76,7 @@ export async function fetchPenaltyPage(
     offset = 0,
     limit = PENALTY_PAGE_SIZE,
 ): Promise<PenaltyPage> {
-    const response = await api.get<PenItem[]>("/api/penalty/list", {
+    const response = await api.get<PenItem[]>("/v1/penalty/list", {
         params: { limit, offset },
     });
 
@@ -89,7 +89,7 @@ export async function fetchPenaltyPage(
 
 /** Fetch a single penalty, including its full detail and history. */
 export async function fetchPenaltyDetail(id: number): Promise<PenItem> {
-    const response = await api.get<PenItem>(`/api/penalty/detail/${id}`);
+    const response = await api.get<PenItem>(`/v1/penalty/detail/${id}`);
     return response.data;
 }
 

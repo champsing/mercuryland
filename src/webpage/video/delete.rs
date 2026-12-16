@@ -13,7 +13,7 @@ pub struct Request {
     pub id: i64,
 }
 
-#[post("/api/video/delete")]
+#[post("/v1/video/delete")]
 pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, ServerError> {
     let request = request.into_inner();
 
@@ -37,7 +37,7 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         let record = AuditRecord::new(Category::Video, actor, "video.delete")
             .target("video", video.id)
             .before(&video)
-            .source("web:/api/video/delete");
+            .source("web:/v1/video/delete");
 
         Ok((true, vec![record]))
     })

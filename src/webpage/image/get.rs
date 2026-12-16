@@ -2,7 +2,7 @@ use crate::{database::image::Image, error::ServerError, webpage::with_transactio
 use actix_web::{HttpResponse, Responder, get, web};
 use uuid::Uuid;
 
-#[get("/api/image/get/{name}")]
+#[get("/v1/image/get/{name}")]
 pub async fn handler(path: web::Path<String>) -> Result<impl Responder, ServerError> {
     let name_str = path.into_inner();
     let name = match Uuid::parse_str(&name_str) {

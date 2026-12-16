@@ -78,7 +78,7 @@ export interface AuditPage {
 
 /** Fetch one page of audit records for the given filters. */
 export async function fetchAuditPage(query: AuditQuery): Promise<AuditPage> {
-    const response = await api.get<AuditRecord[]>("/api/audit/list", {
+    const response = await api.get<AuditRecord[]>("/v1/audit/list", {
         params: query,
     });
 
@@ -128,15 +128,12 @@ export async function fetchActorProfiles(
     );
     if (!uniqueDiscord.length && !uniqueYoutube.length) return {};
 
-    const response = await api.get<ActorProfileResponse[]>(
-        "/api/audit/actors",
-        {
-            params: {
-                ids: uniqueDiscord.join(","),
-                youtube: uniqueYoutube.join(","),
-            },
+    const response = await api.get<ActorProfileResponse[]>("/v1/audit/actors", {
+        params: {
+            ids: uniqueDiscord.join(","),
+            youtube: uniqueYoutube.join(","),
         },
-    );
+    });
 
     const profiles: Record<string, ActorProfile> = {};
     for (const item of response.data ?? []) {

@@ -11,7 +11,7 @@ pub struct Request {
     pub value: String,
 }
 
-#[post("/api/setting/config")]
+#[post("/v1/setting/config")]
 pub async fn handler(
     req: HttpRequest,
     request: web::Json<Request>,
@@ -42,7 +42,7 @@ pub async fn handler(
             .target("config", config.key())
             .before_opt(before.as_ref())
             .after(&value)
-            .source("web:/api/setting/config");
+            .source("web:/v1/setting/config");
 
         Ok((true, vec![record]))
     })

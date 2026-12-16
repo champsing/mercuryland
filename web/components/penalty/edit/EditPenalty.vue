@@ -125,7 +125,7 @@ async function savestatus() {
         isSavingstatus.value = true;
         statusError.value = null;
         statusSuccess.value = null;
-        await api.post("/api/penalty/update", {
+        await api.post("/v1/penalty/update", {
             token,
             id: statusForm.id,
             date: formatDate(statusForm.date),
@@ -154,7 +154,7 @@ async function saveDetail() {
         isSavingDetail.value = true;
         detailError.value = null;
         detailSuccess.value = null;
-        await api.post("/api/penalty/detail/update", {
+        await api.post("/v1/penalty/detail/update", {
             token,
             id: statusForm.id,
             detail: detailContent.value,
@@ -187,7 +187,7 @@ async function saveHistory() {
             state,
             formatDate(date),
         ]);
-        await api.post("/api/penalty/history/update", {
+        await api.post("/v1/penalty/history/update", {
             token,
             id: statusForm.id,
             history: historyPayload,
@@ -212,7 +212,7 @@ async function deletePenalty() {
     try {
         isDeleting.value = true;
         deleteError.value = null;
-        await api.post("/api/penalty/delete", {
+        await api.post("/v1/penalty/delete", {
             token,
             id: statusForm.id,
         });

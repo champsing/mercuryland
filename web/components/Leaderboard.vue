@@ -27,7 +27,7 @@ function loadLeaderboard() {
         lastRefreshTime.value = "";
     }, 5000);
 
-    api.get("/api/leaderboard")
+    api.get("/v1/leaderboard")
         .then((response) => {
             leaderboard.value = response.data
                 .map((u: User) => {

@@ -12,7 +12,7 @@ struct Request {
     token: String,
 }
 
-#[post("/api/auth/logout")]
+#[post("/v1/auth/logout")]
 pub async fn handler(
     req: HttpRequest,
     request: web::Json<Request>,
@@ -30,7 +30,7 @@ pub async fn handler(
             Actor::admin(claims.discord_id),
             "auth.logout",
         )
-        .source("web:/api/auth/logout")
+        .source("web:/v1/auth/logout")
         .extra(json!({ "peer_ip": peer_ip })),
     );
 

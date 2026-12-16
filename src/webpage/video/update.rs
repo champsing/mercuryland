@@ -27,7 +27,7 @@ enum Outcome {
     NotFound,
 }
 
-#[post("/api/video/update")]
+#[post("/v1/video/update")]
 pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, ServerError> {
     let request = request.into_inner();
 
@@ -76,7 +76,7 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
             .target("video", video.id)
             .before(&original)
             .after(&video)
-            .source("web:/api/video/update");
+            .source("web:/v1/video/update");
 
         Ok((Outcome::Updated(video), vec![record]))
     })

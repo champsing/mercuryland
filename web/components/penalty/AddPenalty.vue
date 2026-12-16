@@ -84,7 +84,7 @@ const savePenalty = async () => {
     try {
         isSavingPenalty.value = true;
         addPenaltyError.value = null;
-        await api.post(`/api/penalty/insert`, payload);
+        await api.post(`/v1/penalty/insert`, payload);
         addPenaltySuccess.value = "新增成功";
         emit("saved");
         setTimeout(() => {

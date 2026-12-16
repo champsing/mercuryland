@@ -2,7 +2,7 @@ use crate::{database, error::ServerError, webpage::auth, webpage::run_blocking};
 use actix_web::{HttpRequest, HttpResponse, Responder, get};
 use chrono::Utc;
 
-#[get("/api/setting/backup")]
+#[get("/v1/setting/backup")]
 pub async fn handler(req: HttpRequest) -> Result<impl Responder, ServerError> {
     if auth::extract_admin_claims(&req).is_none() {
         return Ok(HttpResponse::Forbidden().finish());

@@ -8,5 +8,5 @@
 //     time::{Duration, SystemTime, UNIX_EPOCH},
 // };
 
-// #[post("/api/auth/google")]
+// #[post("/v1/auth/google")]
 // pub async fn handler() ->

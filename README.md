@@ -16,7 +16,7 @@
 
 後端是一個 **Rust** 二進位檔（edition 2024），在 tokio 執行環境中並行運行三個任務：
 
-1. **Web API**：actix-web，監聽 `0.0.0.0:8080`，提供 25 條已註冊的 `/api` 路由。
+1. **Web API**：actix-web，監聽 `0.0.0.0:8080`，提供 28 條已註冊的 `/v1` 路由。
 2. **Discord 機器人**：poise / serenity，提供 10 個頂層斜線指令（含子指令共 20 個）。
 3. **YouTube 監聽器**：每 60 秒檢查直播狀態，透過 YouTube Data API v3 讀取聊天室並即時計幣。
 
@@ -152,7 +152,7 @@
 - 以日期區間與 TAG 篩選；TAG 可切換「符合一項／符合全部」。
 - 卡片／表格兩種檢視（偏好記在 `localStorage`）；可依日期或名稱排序。
 - 每筆 VOD 可開啟對應的 YouTube 直播連結；管理員可新增、編輯、刪除。
-- 新增時可輸入 YouTube 影片 ID，由 `/api/video/metadata` 抓取標題、日期與時長。
+- 新增時可輸入 YouTube 影片 ID，由 `/v1/video/metadata` 抓取標題、日期與時長。
 - 底部「剩餘時間」摘要與「計算明細」以 `schedule.json` 與目前篩選的 VOD 資料計算計畫、直播、懲罰與課金時數。
 
 ### 直播懲罰（Penalty）
@@ -178,14 +178,14 @@
 - 詳細內容以 HTML 儲存，支援圖片上傳與嵌入內容；編輯器包含圖片、Steam、YouTube 與自訂語法工具。
 - 歷史紀錄以 JSON 陣列保存，詳情頁以時間軸呈現。
 - 每次刪除都會把後續懲罰重新壓縮成連續 id，因此 id 會位移；前端不應跨變更快取 id，刪除或更新後必須重新載入清單（清單載入失敗而過期時，管理員的編輯按鈕會停用）。
-- `GET /api/penalty/list` 以 `?limit=&offset=` 分頁並回傳 `X-Total-Count`；每筆資料都含完整 `detail` 與 `history`，前端以每頁 500 筆在背景載入全部。
+- `GET /v1/penalty/list` 以 `?limit=&offset=` 分頁並回傳 `X-Total-Count`；每筆資料都含完整 `detail` 與 `history`，前端以每頁 500 筆在背景載入全部。
 
 ### 幸運轉盤（Wheel）
 
 - 以文字框輸入選項，格式為 `名稱x權重`（例如 `喝水x3`）；未指定權重時視為 1。
 - 轉盤使用加權隨機抽出結果；可鎖定左側待抽區、切換是否清除右側結果。
 - 需要管理員登入才能將結果廣播到 Discord。
-- `POST /api/wheel/submit` 會依日期（UTC+8）建立懲罰資料，並將結果送到 `ChannelPenalty` 設定的頻道。
+- `POST /v1/wheel/submit` 會依日期（UTC+8）建立懲罰資料，並將結果送到 `ChannelPenalty` 設定的頻道。
 - 轉盤狀態保存在瀏覽器端，伺服器不保存輪盤設定。
 
 ### 水星幣（Mercury Coin）
@@ -244,78 +244,78 @@
 
 ## API 文件
 
-所有路由以 `/api` 開頭，由 actix-web 提供，只接受 GET 與 POST。CORS 允許以下來源：
+所有路由以 `/v1` 開頭，由 actix-web 提供，只接受 GET 與 POST。CORS 允許以下來源：
 
 - `http://localhost:5173`
 - `https://mercuryland.pp.ua`
 - `https://www.mercuryland.pp.ua`
 
-管理員路由需要驗證 JWT，且 token 必須帶有 `admin: true` claim（例如 `admin: false` 的普通使用者 token 會被拒絕）。驗證方式依 handler 而異：`/api/setting/*`、`/api/audit/*` 使用 `Authorization: Bearer <token>`；VOD、懲罰、轉盤與圖片上傳則讀取請求 body／multipart 中的 `token` 欄位。前端 axios 攔截器會在非白名單請求自動加上 Bearer；白名單包含 penalty list、penalty detail、video list、leaderboard、auth login、auth logout 與 ping。
+管理員路由需要驗證 JWT，且 token 必須帶有 `admin: true` claim（例如 `admin: false` 的普通使用者 token 會被拒絕）。驗證方式依 handler 而異：`/v1/setting/*`、`/v1/audit/*` 使用 `Authorization: Bearer <token>`；VOD、懲罰、轉盤與圖片上傳則讀取請求 body／multipart 中的 `token` 欄位。前端 axios 攔截器會在非白名單請求自動加上 Bearer；白名單包含 penalty list、penalty detail、video list、leaderboard、auth login、auth logout 與 ping。
 
 ### 認證
 
 | 方法 | 路徑               | 說明                              | 權限 |
 | ---- | ------------------ | --------------------------------- | ---- |
-| GET  | `/api/ping`                          | 健康檢查                                               | 公開 |
-| GET  | `/api/auth/discord/start`            | 產生一次性 state 並導向 Discord OAuth2 授權頁          | 公開 |
-| GET  | `/api/auth/discord/callback`         | 以授權碼換取 Discord 身分、簽發 JWT 並導回前端         | 公開 |
-| POST | `/api/auth/login`                    | 以 Discord `/auth` 驗證碼換取 JWT（舊版備用流程）      | 公開 |
-| POST | `/api/auth/tick`                     | JWT 續期（新的 1 小時有效期，重新計算 `admin` claim）  | 公開 |
-| POST | `/api/auth/logout`                   | 撤銷 JWT（記憶體內登出）                               | 公開 |
+| GET  | `/v1/ping`                          | 健康檢查                                               | 公開 |
+| GET  | `/v1/auth/discord/start`            | 產生一次性 state 並導向 Discord OAuth2 授權頁          | 公開 |
+| GET  | `/v1/auth/discord/callback`         | 以授權碼換取 Discord 身分、簽發 JWT 並導回前端         | 公開 |
+| POST | `/v1/auth/login`                    | 以 Discord `/auth` 驗證碼換取 JWT（舊版備用流程）      | 公開 |
+| POST | `/v1/auth/tick`                     | JWT 續期（新的 1 小時有效期，重新計算 `admin` claim）  | 公開 |
+| POST | `/v1/auth/logout`                   | 撤銷 JWT（記憶體內登出）                               | 公開 |
 
 ### 轉盤
 
 | 方法 | 路徑                | 說明                                      | 權限   |
 | ---- | ------------------- | ----------------------------------------- | ------ |
-| POST | `/api/wheel/submit` | 建立懲罰並廣播至 Discord（token 在 body） | 管理員 |
+| POST | `/v1/wheel/submit` | 建立懲罰並廣播至 Discord（token 在 body） | 管理員 |
 
 ### VOD
 
 | 方法 | 路徑                     | 說明                            | 權限   |
 | ---- | ------------------------ | ------------------------------- | ------ |
-| GET  | `/api/video/list`        | 列出全部 VOD                    | 公開   |
-| POST | `/api/video/upload-json` | 以 multipart 上傳 JSON 批次匯入 | 管理員 |
-| POST | `/api/video/insert`      | 新增單筆 VOD                    | 管理員 |
-| POST | `/api/video/delete`      | 刪除 VOD                        | 管理員 |
-| POST | `/api/video/update`      | 更新 VOD                        | 管理員 |
-| POST | `/api/video/metadata`    | 依 YouTube 影片 ID 抓取後設資料 | 公開   |
+| GET  | `/v1/video/list`        | 列出全部 VOD                    | 公開   |
+| POST | `/v1/video/upload-json` | 以 multipart 上傳 JSON 批次匯入 | 管理員 |
+| POST | `/v1/video/insert`      | 新增單筆 VOD                    | 管理員 |
+| POST | `/v1/video/delete`      | 刪除 VOD                        | 管理員 |
+| POST | `/v1/video/update`      | 更新 VOD                        | 管理員 |
+| POST | `/v1/video/metadata`    | 依 YouTube 影片 ID 抓取後設資料 | 公開   |
 
 ### 懲罰
 
 | 方法 | 路徑                          | 說明                                                | 權限   |
 | ---- | ----------------------------- | --------------------------------------------------- | ------ |
-| GET  | `/api/penalty/list`           | 懲罰列表（`?limit=&offset=`，回傳 `X-Total-Count`） | 公開   |
-| GET  | `/api/penalty/detail/{id}`    | 單筆懲罰詳情                                        | 公開   |
-| POST | `/api/penalty/insert`         | 新增懲罰                                            | 管理員 |
-| POST | `/api/penalty/delete`         | 刪除懲罰                                            | 管理員 |
-| POST | `/api/penalty/update`         | 更新懲罰                                            | 管理員 |
-| POST | `/api/penalty/detail/update`  | 更新懲罰 HTML 詳情                                  | 管理員 |
-| POST | `/api/penalty/history/update` | 更新懲罰歷史紀錄                                    | 管理員 |
+| GET  | `/v1/penalty/list`           | 懲罰列表（`?limit=&offset=`，回傳 `X-Total-Count`） | 公開   |
+| GET  | `/v1/penalty/detail/{id}`    | 單筆懲罰詳情                                        | 公開   |
+| POST | `/v1/penalty/insert`         | 新增懲罰                                            | 管理員 |
+| POST | `/v1/penalty/delete`         | 刪除懲罰                                            | 管理員 |
+| POST | `/v1/penalty/update`         | 更新懲罰                                            | 管理員 |
+| POST | `/v1/penalty/detail/update`  | 更新懲罰 HTML 詳情                                  | 管理員 |
+| POST | `/v1/penalty/history/update` | 更新懲罰歷史紀錄                                    | 管理員 |
 
 ### 排行榜與設定
 
 | 方法 | 路徑                  | 說明                      | 權限   |
 | ---- | --------------------- | ------------------------- | ------ |
-| GET  | `/api/leaderboard`    | 水星幣排行榜              | 公開   |
-| GET  | `/api/setting/backup` | 下載 SQLite 備份          | 管理員 |
-| GET  | `/api/setting/config` | 讀取設定（需 `?id=0..4`） | 管理員 |
-| POST | `/api/setting/config` | 更新設定                  | 管理員 |
+| GET  | `/v1/leaderboard`    | 水星幣排行榜              | 公開   |
+| GET  | `/v1/setting/backup` | 下載 SQLite 備份          | 管理員 |
+| GET  | `/v1/setting/config` | 讀取設定（需 `?id=0..4`） | 管理員 |
+| POST | `/v1/setting/config` | 更新設定                  | 管理員 |
 
 ### 圖片
 
 | 方法 | 路徑                    | 說明                   | 權限   |
 | ---- | ----------------------- | ---------------------- | ------ |
-| POST | `/api/image/upload`     | 以 multipart 上傳圖片  | 管理員 |
-| GET  | `/api/image/get/{name}` | 依 UUIDv5 名稱取得圖片 | 公開   |
+| POST | `/v1/image/upload`     | 以 multipart 上傳圖片  | 管理員 |
+| GET  | `/v1/image/get/{name}` | 依 UUIDv5 名稱取得圖片 | 公開   |
 
 ### 稽核
 
 | 方法 | 路徑                | 說明                                                                                                                                                             | 權限   |
 | ---- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| GET  | `/api/audit/list`   | 稽核日誌列表（`?from=&to=&category=&actor=&action=&limit=&offset=`；`from`／`to` 為含端點的 `YYYY-MM-DD`，最長 366 天；相容舊版 `?date=`；回傳 `X-Total-Count`） | 管理員 |
-| GET  | `/api/audit/actors` | 依 Discord／YouTube ID 查詢頭像與名稱（`?ids=`／`?youtube=` 逗號分隔，各上限 100 個）                                                                            | 管理員 |
+| GET  | `/v1/audit/list`   | 稽核日誌列表（`?from=&to=&category=&actor=&action=&limit=&offset=`；`from`／`to` 為含端點的 `YYYY-MM-DD`，最長 366 天；相容舊版 `?date=`；回傳 `X-Total-Count`） | 管理員 |
+| GET  | `/v1/audit/actors` | 依 Discord／YouTube ID 查詢頭像與名稱（`?ids=`／`?youtube=` 逗號分隔，各上限 100 個）                                                                            | 管理員 |
 
-> 已註冊路由共 **28 條**。管理員判定方式：管理員 API 只接受 JWT 中 `admin: true` 的 claim；此 claim 於登入時依 `data/config.json` 的 `discord.admin` 清單計算，並在每次 `/api/auth/tick` 續期時重新計算。
+> 已註冊路由共 **28 條**。管理員判定方式：管理員 API 只接受 JWT 中 `admin: true` 的 claim；此 claim 於登入時依 `data/config.json` 的 `discord.admin` 清單計算，並在每次 `/v1/auth/tick` 續期時重新計算。
 
 ---
 
@@ -409,7 +409,7 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 
 ### anonymous（匿名頻道，已停用）
 
-> **2026-11 起停用**：後端模組、Discord 指令與事件處理不再編譯，`GET /api/anonymous/list` 也不再註冊；設定頁保留灰色「已停用」卡片。資料表與以下欄位保留供歷史查詢。
+> **2026-11 起停用**：後端模組、Discord 指令與事件處理不再編譯，`GET /v1/anonymous/list` 也不再註冊；設定頁保留灰色「已停用」卡片。資料表與以下欄位保留供歷史查詢。
 
 | 欄位         | 型別     | 限制        | 說明                     |
 | ------------ | -------- | ----------- | ------------------------ |
@@ -465,14 +465,14 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 
 本專案使用 Discord OAuth2（Authorization Code Flow）登入：
 
-1. 前端點擊「使用 Discord 登入」，導向 `GET /api/auth/discord/start`。後端產生一次性 `state`（32 bytes 隨機 hex，10 分鐘有效、單次使用），並以 302 導向 Discord OAuth2 授權頁（`scope=identify`）。
-2. Discord 導回 `GET /api/auth/discord/callback?code=&state=`。後端驗證並消耗 state（無效或過期回 403），以授權碼向 Discord 換取 `access_token`，再取得 Discord 使用者 ID。
+1. 前端點擊「使用 Discord 登入」，導向 `GET /v1/auth/discord/start`。後端產生一次性 `state`（32 bytes 隨機 hex，10 分鐘有效、單次使用），並以 302 導向 Discord OAuth2 授權頁（`scope=identify`）。
+2. Discord 導回 `GET /v1/auth/discord/callback?code=&state=`。後端驗證並消耗 state（無效或過期回 403），以授權碼向 Discord 換取 `access_token`，再取得 Discord 使用者 ID。
 3. 後端依 `data/config.json` 的 `discord.admin` 清單計算 `admin` claim，以 **HMAC-SHA256** 簽發有效期 1 小時的 JWT（含 `iat`、`exp`、`discord_id`、`admin`），寫入 `auth.login` 稽核紀錄，並 302 導向 `{WEB_ORIGIN}/auth/callback#token=<jwt>`。
-4. 前端 `DiscordCallback.vue` 從 URL fragment 讀取 token，存入 `localStorage`、呼叫 `POST /api/auth/tick` 驗證、設定登入狀態後返回首頁。
-5. `Login.vue` 每 10 分鐘呼叫 `POST /api/auth/tick` 續期；續期時 `admin` 會依 `CONFIG.discord.admin` 重新計算，而不是沿用舊 token 的值。
+4. 前端 `DiscordCallback.vue` 從 URL fragment 讀取 token，存入 `localStorage`、呼叫 `POST /v1/auth/tick` 驗證、設定登入狀態後返回首頁。
+5. `Login.vue` 每 10 分鐘呼叫 `POST /v1/auth/tick` 續期；續期時 `admin` 會依 `CONFIG.discord.admin` 重新計算，而不是沿用舊 token 的值。
 6. axios 攔截器會替非白名單請求加上 `Authorization: Bearer <token>`。
 
-> 舊版 8 碼驗證碼流程（Discord `/auth` + `POST /api/auth/login`）暫時保留作為備用，簽發的 token 固定帶有 `admin: true`，預計下一版移除。
+> 舊版 8 碼驗證碼流程（Discord `/auth` + `POST /v1/auth/login`）暫時保留作為備用，簽發的 token 固定帶有 `admin: true`，預計下一版移除。
 
 > JWT 簽署金鑰在每次伺服器啟動時隨機產生。伺服器重啟後所有既有 session 立即失效，管理員必須重新登入。這是刻意的設計，避免永久管理員 session。
 
@@ -682,7 +682,7 @@ compose 片段：
 
 <!-- prettier-ignore -->
 ```json
-{"schema":1,"time":"2026-11-30T21:03:21.123+08:00","category":"penalty","actor":{"kind":"admin","id":"000000000000000000"},"action":"penalty.insert","target":{"table":"penalty","id":"42"},"before":null,"after":{"id":42,"date":"2026-12-01","name":"喝水","detail":"<p>喝水 3000ml</p>","state":0,"history":[]},"amount":null,"balance":null,"source":"web:/api/penalty/insert","extra":null}
+{"schema":1,"time":"2026-11-30T21:03:21.123+08:00","category":"penalty","actor":{"kind":"admin","id":"000000000000000000"},"action":"penalty.insert","target":{"table":"penalty","id":"42"},"before":null,"after":{"id":42,"date":"2026-12-01","name":"喝水","detail":"<p>喝水 3000ml</p>","state":0,"history":[]},"amount":null,"balance":null,"source":"web:/v1/penalty/insert","extra":null}
 ```
 
 | 欄位                     | 說明                                                      |
@@ -695,7 +695,7 @@ compose 片段：
 | `target`                 | 受影響的資料表與 id                                       |
 | `before`／`after`        | 變更前後的資料（已消毒）                                  |
 | `amount`／`balance`      | 水星幣異動量與異動後餘額                                  |
-| `source`                 | 來源，例如 `web:/api/penalty/insert`、`youtube:live_chat` |
+| `source`                 | 來源，例如 `web:/v1/penalty/insert`、`youtube:live_chat` |
 | `extra`                  | 其他補充資訊                                              |
 
 ### 分類與動作
@@ -738,9 +738,9 @@ compose 片段：
 
 ### 登入與登出
 
-- Web JWT 帶有 Discord 使用者 ID（`discord_id`）與 `admin` boolean claim；所有管理員 API 只接受 `admin: true` 的 token，`/api/auth/tick` 續期時會依 `discord.admin` 重新計算 `admin`。
+- Web JWT 帶有 Discord 使用者 ID（`discord_id`）與 `admin` boolean claim；所有管理員 API 只接受 `admin: true` 的 token，`/v1/auth/tick` 續期時會依 `discord.admin` 重新計算 `admin`。
 - Discord OAuth2 登入會寫入 `auth.login`（`extra.via = "discord_oauth"`、`extra.admin`、`extra.peer_ip`）；舊版驗證碼登入亦寫入 `auth.login`。
-- `POST /api/auth/logout` 會在記憶體中撤銷 token 並寫入 `auth.logout`；撤銷表在伺服器重啟後清空。
+- `POST /v1/auth/logout` 會在記憶體中撤銷 token 並寫入 `auth.logout`；撤銷表在伺服器重啟後清空。
 - 直接關閉分頁或 token 自然到期**不會**產生登出稽核紀錄。
 
 ### 與 R2 備份的關係
@@ -748,7 +748,7 @@ compose 片段：
 - 既有的 `r2_backup.sh` 只快照 `data/sqlite.db`；稽核日誌預設留在主機本機，不會進入資料庫備份。
 - 主機端備份腳本（含 R2 憑證）不在此儲存庫中；只有資料庫快照會同步到 R2。稽核日誌的保留策略改由應用程式負責，請勿再讓該腳本刪除日誌。
 - 若要長期歸檔，請在清理前把日誌同步到**另一個 R2 前綴**，並在該前綴設定生命週期規則。
-- 不要把日誌加入 `/api/setting/backup` 的下載內容。
+- 不要把日誌加入 `/v1/setting/backup` 的下載內容。
 
 ---
 
@@ -839,7 +839,7 @@ mercuryland/
 以下是目前程式碼中已知、但尚未影響主要流程的落差：
 
 - 匿名頻道功能自 2026-11 起停用：`src/webpage/anonymous/`、`src/discord/anonymous.rs`、`src/database/anonymous.rs` 不再納入編譯（檔案保留），設定頁的「匿名頻道」卡片改為灰色停用狀態。
-- v1 曾建立 `wheel` 資料表；目前的轉盤流程只使用 `/api/wheel/submit`。`src/webpage/wheel/update.rs` 未被 `wheel/mod.rs` 宣告編譯，`011_drop_wheel_table.sql` 也未列入遷移鏈。
+- v1 曾建立 `wheel` 資料表；目前的轉盤流程只使用 `/v1/wheel/submit`。`src/webpage/wheel/update.rs` 未被 `wheel/mod.rs` 宣告編譯，`011_drop_wheel_table.sql` 也未列入遷移鏈。
 - `check.yml` 尚未執行 Vitest；前端測試需在本機以 `npm test` 執行。
 
 ---

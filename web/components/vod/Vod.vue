@@ -131,7 +131,7 @@ function applyVodData(items: VodItem[]) {
 
 async function loadVodData() {
     try {
-        const response = await api.get<VodItem[]>(`/api/video/list`);
+        const response = await api.get<VodItem[]>(`/v1/video/list`);
         applyVodData(withDevSamples(response.data, sampleVods()));
     } catch (error) {
         console.error("Failed to load VOD data", error);

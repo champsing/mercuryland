@@ -20,7 +20,7 @@ onMounted(async () => {
 
     localStorage.setItem("token", token);
     try {
-        const response = await api.post("/api/auth/tick", { token });
+        const response = await api.post("/v1/auth/tick", { token });
         localStorage.setItem("token", response.data);
         authState.isAuthenticated = true;
         authState.isResolved = true;

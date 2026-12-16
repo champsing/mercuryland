@@ -42,7 +42,7 @@ fn take_code(codes: &mut Vec<AuthCode>, code: &str, now: DateTime<Utc>) -> Optio
     Some(codes.remove(index).discord_id)
 }
 
-#[post("/api/auth/login")]
+#[post("/v1/auth/login")]
 pub async fn login_handler(
     req: HttpRequest,
     request: web::Json<Request>,
@@ -60,7 +60,7 @@ pub async fn login_handler(
     let Some(discord_id) = discord_id else {
         audit::record(
             AuditRecord::new(Category::Auth, Actor::anonymous(), "auth.login_failed")
-                .source("web:/api/auth/login")
+                .source("web:/v1/auth/login")
                 .extra(json!({
                     "ip": request.ip,
                     "peer_ip": peer_ip,
@@ -76,7 +76,7 @@ pub async fn login_handler(
 
     audit::record(
         AuditRecord::new(Category::Auth, Actor::admin(discord_id), "auth.login")
-            .source("web:/api/auth/login")
+            .source("web:/v1/auth/login")
             .extra(json!({
                 "ip": request.ip,
                 "peer_ip": peer_ip,

@@ -15,7 +15,7 @@ pub struct Request {
     pub state: i32,
 }
 
-#[post("/api/penalty/insert")]
+#[post("/v1/penalty/insert")]
 pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, ServerError> {
     let request = request.into_inner();
 
@@ -55,7 +55,7 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         let record = AuditRecord::new(Category::Penalty, actor, "penalty.insert")
             .target("penalty", penalty.id)
             .after(&penalty)
-            .source("web:/api/penalty/insert");
+            .source("web:/v1/penalty/insert");
 
         Ok((penalty, vec![record]))
     })

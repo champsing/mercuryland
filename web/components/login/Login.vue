@@ -65,7 +65,7 @@ function openLogoutModal() {
 }
 
 function loginWithDiscord() {
-    window.location.href = `${BASE_URL}/api/auth/discord/start`;
+    window.location.href = `${BASE_URL}/v1/auth/discord/start`;
 }
 
 async function logout() {
@@ -73,7 +73,7 @@ async function logout() {
 
     try {
         if (token) {
-            await api.post("/api/auth/logout", { token }, { timeout: 3000 });
+            await api.post("/v1/auth/logout", { token }, { timeout: 3000 });
         }
     } catch (error) {
         console.error("Error during logout:", error);
@@ -94,7 +94,7 @@ function tick() {
         return;
     }
 
-    api.post("/api/auth/tick", {
+    api.post("/v1/auth/tick", {
         token,
     })
         .then((response) => {

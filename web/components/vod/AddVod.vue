@@ -194,7 +194,7 @@ const saveVod = async () => {
     try {
         isSavingVod.value = true;
         addVodError.value = null;
-        await api.post(`/api/video/insert`, payload);
+        await api.post(`/v1/video/insert`, payload);
         addVodSuccess.value = "新增成功";
         emit("saved");
         setTimeout(() => {

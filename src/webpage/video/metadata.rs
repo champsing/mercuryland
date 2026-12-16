@@ -60,7 +60,7 @@ fn parse_iso8601_duration(value: &str) -> Option<u64> {
     found_component.then_some(total_seconds)
 }
 
-#[post("/api/video/metadata")]
+#[post("/v1/video/metadata")]
 pub async fn handler(req: web::Json<MetadataRequest>) -> Result<impl Responder, ServerError> {
     let url = format!("https://www.youtube.com/watch?v={}", &req.url);
 

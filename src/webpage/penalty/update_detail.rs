@@ -12,7 +12,7 @@ pub struct Request {
     pub detail: String,
 }
 
-#[post("/api/penalty/detail/update")]
+#[post("/v1/penalty/detail/update")]
 pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, ServerError> {
     let request = request.into_inner();
 
@@ -40,7 +40,7 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
             .target("penalty", penalty.id)
             .before(&original)
             .after(&penalty)
-            .source("web:/api/penalty/detail/update");
+            .source("web:/v1/penalty/detail/update");
 
         Ok((true, vec![record]))
     })
