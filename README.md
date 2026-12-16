@@ -254,25 +254,25 @@
 
 ### 認證
 
-| 方法 | 路徑               | 說明                              | 權限 |
-| ---- | ------------------ | --------------------------------- | ---- |
-| GET  | `/v1/ping`                          | 健康檢查                                               | 公開 |
-| GET  | `/v1/auth/discord/start`            | 產生一次性 state 並導向 Discord OAuth2 授權頁          | 公開 |
-| GET  | `/v1/auth/discord/callback`         | 以授權碼換取 Discord 身分、簽發 JWT 並導回前端         | 公開 |
-| POST | `/v1/auth/login`                    | 以 Discord `/auth` 驗證碼換取 JWT（舊版備用流程）      | 公開 |
-| POST | `/v1/auth/tick`                     | JWT 續期（新的 1 小時有效期，重新計算 `admin` claim）  | 公開 |
-| POST | `/v1/auth/logout`                   | 撤銷 JWT（記憶體內登出）                               | 公開 |
+| 方法 | 路徑                        | 說明                                                  | 權限 |
+| ---- | --------------------------- | ----------------------------------------------------- | ---- |
+| GET  | `/v1/ping`                  | 健康檢查                                              | 公開 |
+| GET  | `/v1/auth/discord/start`    | 產生一次性 state 並導向 Discord OAuth2 授權頁         | 公開 |
+| GET  | `/v1/auth/discord/callback` | 以授權碼換取 Discord 身分、簽發 JWT 並導回前端        | 公開 |
+| POST | `/v1/auth/login`            | 以 Discord `/auth` 驗證碼換取 JWT（舊版備用流程）     | 公開 |
+| POST | `/v1/auth/tick`             | JWT 續期（新的 1 小時有效期，重新計算 `admin` claim） | 公開 |
+| POST | `/v1/auth/logout`           | 撤銷 JWT（記憶體內登出）                              | 公開 |
 
 ### 轉盤
 
-| 方法 | 路徑                | 說明                                      | 權限   |
-| ---- | ------------------- | ----------------------------------------- | ------ |
+| 方法 | 路徑               | 說明                                      | 權限   |
+| ---- | ------------------ | ----------------------------------------- | ------ |
 | POST | `/v1/wheel/submit` | 建立懲罰並廣播至 Discord（token 在 body） | 管理員 |
 
 ### VOD
 
-| 方法 | 路徑                     | 說明                            | 權限   |
-| ---- | ------------------------ | ------------------------------- | ------ |
+| 方法 | 路徑                    | 說明                            | 權限   |
+| ---- | ----------------------- | ------------------------------- | ------ |
 | GET  | `/v1/video/list`        | 列出全部 VOD                    | 公開   |
 | POST | `/v1/video/upload-json` | 以 multipart 上傳 JSON 批次匯入 | 管理員 |
 | POST | `/v1/video/insert`      | 新增單筆 VOD                    | 管理員 |
@@ -282,8 +282,8 @@
 
 ### 懲罰
 
-| 方法 | 路徑                          | 說明                                                | 權限   |
-| ---- | ----------------------------- | --------------------------------------------------- | ------ |
+| 方法 | 路徑                         | 說明                                                | 權限   |
+| ---- | ---------------------------- | --------------------------------------------------- | ------ |
 | GET  | `/v1/penalty/list`           | 懲罰列表（`?limit=&offset=`，回傳 `X-Total-Count`） | 公開   |
 | GET  | `/v1/penalty/detail/{id}`    | 單筆懲罰詳情                                        | 公開   |
 | POST | `/v1/penalty/insert`         | 新增懲罰                                            | 管理員 |
@@ -294,8 +294,8 @@
 
 ### 排行榜與設定
 
-| 方法 | 路徑                  | 說明                      | 權限   |
-| ---- | --------------------- | ------------------------- | ------ |
+| 方法 | 路徑                 | 說明                      | 權限   |
+| ---- | -------------------- | ------------------------- | ------ |
 | GET  | `/v1/leaderboard`    | 水星幣排行榜              | 公開   |
 | GET  | `/v1/setting/backup` | 下載 SQLite 備份          | 管理員 |
 | GET  | `/v1/setting/config` | 讀取設定（需 `?id=0..4`） | 管理員 |
@@ -303,15 +303,15 @@
 
 ### 圖片
 
-| 方法 | 路徑                    | 說明                   | 權限   |
-| ---- | ----------------------- | ---------------------- | ------ |
+| 方法 | 路徑                   | 說明                   | 權限   |
+| ---- | ---------------------- | ---------------------- | ------ |
 | POST | `/v1/image/upload`     | 以 multipart 上傳圖片  | 管理員 |
 | GET  | `/v1/image/get/{name}` | 依 UUIDv5 名稱取得圖片 | 公開   |
 
 ### 稽核
 
-| 方法 | 路徑                | 說明                                                                                                                                                             | 權限   |
-| ---- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 方法 | 路徑               | 說明                                                                                                                                                             | 權限   |
+| ---- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
 | GET  | `/v1/audit/list`   | 稽核日誌列表（`?from=&to=&category=&actor=&action=&limit=&offset=`；`from`／`to` 為含端點的 `YYYY-MM-DD`，最長 366 天；相容舊版 `?date=`；回傳 `X-Total-Count`） | 管理員 |
 | GET  | `/v1/audit/actors` | 依 Discord／YouTube ID 查詢頭像與名稱（`?ids=`／`?youtube=` 逗號分隔，各上限 100 個）                                                                            | 管理員 |
 
@@ -323,24 +323,24 @@
 
 機器人以 poise / serenity 實作，使用全域斜線指令，指令描述與回應皆為繁體中文。共有 10 個頂層指令、20 個含子指令。
 
-| 指令                 | 說明                                                            |
-| -------------------- | --------------------------------------------------------------- |
+| 指令                 | 說明                                                                 |
+| -------------------- | -------------------------------------------------------------------- |
 | `/auth`              | （管理）產生 8 碼英數驗證碼（舊版登入備用，30 分鐘內有效、單次使用） |
-| `/coin`              | 查詢自己或指定 YouTube 頻道的水星幣餘額                         |
-| `/give`              | （管理）給予或扣除指定使用者的水星幣                            |
-| `/link`              | 連結 Discord 與 YouTube 頻道；同一 Discord 帳號僅能連結一個頻道 |
-| `/unlink`            | 解除 Discord 與 YouTube 頻道連結                                |
-| `/help`              | 顯示指令教學                                                    |
-| `/refund close`      | （管理）關閉退款討論串                                          |
-| `/refund reopen`     | （管理）重新開啟退款討論串                                      |
-| `/purchase booster`  | 購買懲罰加倍卡（等級 2–9 + 懲罰內容），公告於水星幣頻道         |
-| `/purchase overtime` | 購買加班台時數（小時 + 留言），每小時 1000 水星幣               |
-| `/vote nominate`     | 提名投票選項                                                    |
-| `/vote revoke`       | 撤回提名                                                        |
-| `/vote deadline`     | 設定投票截止時間                                                |
-| `/vote conclude`     | 結算投票結果                                                    |
-| `/vote clear`        | 清除投票資料                                                    |
-| `/anonymous create`  | **已停用**（匿名頻道功能不再載入 Discord bot）                  |
+| `/coin`              | 查詢自己或指定 YouTube 頻道的水星幣餘額                              |
+| `/give`              | （管理）給予或扣除指定使用者的水星幣                                 |
+| `/link`              | 連結 Discord 與 YouTube 頻道；同一 Discord 帳號僅能連結一個頻道      |
+| `/unlink`            | 解除 Discord 與 YouTube 頻道連結                                     |
+| `/help`              | 顯示指令教學                                                         |
+| `/refund close`      | （管理）關閉退款討論串                                               |
+| `/refund reopen`     | （管理）重新開啟退款討論串                                           |
+| `/purchase booster`  | 購買懲罰加倍卡（等級 2–9 + 懲罰內容），公告於水星幣頻道              |
+| `/purchase overtime` | 購買加班台時數（小時 + 留言），每小時 1000 水星幣                    |
+| `/vote nominate`     | 提名投票選項                                                         |
+| `/vote revoke`       | 撤回提名                                                             |
+| `/vote deadline`     | 設定投票截止時間                                                     |
+| `/vote conclude`     | 結算投票結果                                                         |
+| `/vote clear`        | 清除投票資料                                                         |
+| `/anonymous create`  | **已停用**（匿名頻道功能不再載入 Discord bot）                       |
 
 > `/link` 有 2 小時的使用冷卻。YouTube 聊天室也支援文字指令 `/purchase booster <等級> <內容>`，由監聽器直接處理。
 
@@ -493,15 +493,15 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 
 在專案根目錄建立 `.env`（已列入 `.gitignore`）：
 
-| 變數            | 說明                                              |
-| --------------- | ------------------------------------------------- |
-| `DISCORD_TOKEN`                | Discord Bot Token                                                         |
-| `YOUTUBE_TOKEN`                | YouTube OAuth 用戶端密鑰 JSON（Device Flow 使用）                         |
-| `DISCORD_OAUTH_CLIENT_ID`      | Discord OAuth2 用戶端 ID（必填，缺少時登入端點回 503）                    |
-| `DISCORD_OAUTH_CLIENT_SECRET`  | Discord OAuth2 用戶端密鑰（必填）                                         |
-| `DISCORD_OAUTH_REDIRECT_URI`   | Discord OAuth2 回呼網址（必填，需與 Discord Developer Portal 設定一致）   |
-| `WEB_ORIGIN`                   | 登入完成後導回的前端來源；可選，預設 `https://www.mercuryland.pp.ua`      |
-| `AUDIT_LOG_DIR`                | 稽核日誌目錄；預設為相對於工作目錄的 `logs`                               |
+| 變數                          | 說明                                                                    |
+| ----------------------------- | ----------------------------------------------------------------------- |
+| `DISCORD_TOKEN`               | Discord Bot Token                                                       |
+| `YOUTUBE_TOKEN`               | YouTube OAuth 用戶端密鑰 JSON（Device Flow 使用）                       |
+| `DISCORD_OAUTH_CLIENT_ID`     | Discord OAuth2 用戶端 ID（必填，缺少時登入端點回 503）                  |
+| `DISCORD_OAUTH_CLIENT_SECRET` | Discord OAuth2 用戶端密鑰（必填）                                       |
+| `DISCORD_OAUTH_REDIRECT_URI`  | Discord OAuth2 回呼網址（必填，需與 Discord Developer Portal 設定一致） |
+| `WEB_ORIGIN`                  | 登入完成後導回的前端來源；可選，預設 `https://www.mercuryland.pp.ua`    |
+| `AUDIT_LOG_DIR`               | 稽核日誌目錄；預設為相對於工作目錄的 `logs`                             |
 
 `cargo dev` 會透過 `cargo-dotenv` 自動載入根目錄的 `.env`；直接跑 `cargo run` 不會讀取 `.env`，需要先把變數匯出到環境。
 
@@ -685,18 +685,18 @@ compose 片段：
 {"schema":1,"time":"2026-11-30T21:03:21.123+08:00","category":"penalty","actor":{"kind":"admin","id":"000000000000000000"},"action":"penalty.insert","target":{"table":"penalty","id":"42"},"before":null,"after":{"id":42,"date":"2026-12-01","name":"喝水","detail":"<p>喝水 3000ml</p>","state":0,"history":[]},"amount":null,"balance":null,"source":"web:/v1/penalty/insert","extra":null}
 ```
 
-| 欄位                     | 說明                                                      |
-| ------------------------ | --------------------------------------------------------- |
-| `schema`                 | 格式版本，目前為 `1`                                      |
-| `time`                   | UTC+8 的 RFC3339 時間（含毫秒）                           |
-| `category`               | 分類，同時決定檔名                                        |
-| `actor.kind`／`actor.id` | 操作者類型與識別碼                                        |
-| `action`                 | 動作名稱（見下表）                                        |
-| `target`                 | 受影響的資料表與 id                                       |
-| `before`／`after`        | 變更前後的資料（已消毒）                                  |
-| `amount`／`balance`      | 水星幣異動量與異動後餘額                                  |
+| 欄位                     | 說明                                                     |
+| ------------------------ | -------------------------------------------------------- |
+| `schema`                 | 格式版本，目前為 `1`                                     |
+| `time`                   | UTC+8 的 RFC3339 時間（含毫秒）                          |
+| `category`               | 分類，同時決定檔名                                       |
+| `actor.kind`／`actor.id` | 操作者類型與識別碼                                       |
+| `action`                 | 動作名稱（見下表）                                       |
+| `target`                 | 受影響的資料表與 id                                      |
+| `before`／`after`        | 變更前後的資料（已消毒）                                 |
+| `amount`／`balance`      | 水星幣異動量與異動後餘額                                 |
 | `source`                 | 來源，例如 `web:/v1/penalty/insert`、`youtube:live_chat` |
-| `extra`                  | 其他補充資訊                                              |
+| `extra`                  | 其他補充資訊                                             |
 
 ### 分類與動作
 
@@ -825,7 +825,7 @@ mercuryland/
 
 | 服務                    | 用途                                                         |
 | ----------------------- | ------------------------------------------------------------ |
-| **Discord**             | 機器人、斜線指令、OAuth2 登入、公告、匿名頻道與退款流程       |
+| **Discord**             | 機器人、斜線指令、OAuth2 登入、公告、匿名頻道與退款流程      |
 | **YouTube Data API v3** | 直播偵測、聊天室訊息讀取（60 秒輪詢）、OAuth 2.0 Device Flow |
 | **YouTube 直播頁面**    | 由 `/channel/{id}/live` 的 HTML 解析直播 video ID            |
 | **Cloudflare Pages**    | 前端靜態託管與自動部署                                       |
