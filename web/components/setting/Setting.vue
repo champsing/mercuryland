@@ -5,6 +5,7 @@ import Anonymous from "./Anonymous.vue";
 import AuditCard from "./AuditCard.vue";
 import Backup from "./Backup.vue";
 import Channels from "./Channels.vue";
+import ListenerAuth from "./ListenerAuth.vue";
 
 const authState = useAuthState();
 const appVersion = readAppVersion();
@@ -52,6 +53,7 @@ document.title = "系統設定 - 水星人的夢幻樂園";
             >
                 <Channels />
                 <Backup />
+                <ListenerAuth />
                 <Anonymous />
                 <AuditCard />
             </div>

@@ -7,7 +7,7 @@
 //! finish through [`link_channel`], so the web SPA and the Discord `/link`
 //! command reuse the exact same service.
 
-use super::extract_claims;
+use super::{extract_admin_claims, extract_claims};
 use crate::{
     audit::{Actor, AuditRecord, Category},
     config::{
@@ -86,6 +86,62 @@ pub fn take_link_intent(state: &str, now: DateTime<Utc>) -> Option<u64> {
     take_intent(&mut intents, state, now)
 }
 
+const LISTENER_TTL_MINUTES: i64 = 10;
+
+/// A pending listener authorization: a one-time state with no bound identity,
+/// issued to admins by `POST /v1/auth/google/listener/start` and consumed by
+/// `GET /v1/auth/google/callback` to store the listener's refresh token.
+#[derive(Debug, Clone)]
+pub struct ListenerState {
+    state: String,
+    expires_at: DateTime<Utc>,
+}
+
+static LISTENER_STATES: LazyLock<RwLock<Vec<ListenerState>>> =
+    LazyLock::new(|| RwLock::new(Vec::new()));
+
+/// Store a fresh listener state, dropping any entries that already expired.
+fn store_listener_state(states: &mut Vec<ListenerState>, state: String, now: DateTime<Utc>) {
+    states.retain(|entry| entry.expires_at > now);
+    states.push(ListenerState {
+        state,
+        expires_at: now + ChronoDuration::minutes(LISTENER_TTL_MINUTES),
+    });
+}
+
+/// Consume a listener state once. Expired entries are dropped and rejected.
+fn take_listener_state_entry(
+    states: &mut Vec<ListenerState>,
+    state: &str,
+    now: DateTime<Utc>,
+) -> bool {
+    states.retain(|entry| entry.expires_at > now);
+    let Some(index) = states.iter().position(|entry| entry.state == state) else {
+        return false;
+    };
+    states.remove(index);
+    true
+}
+
+/// Create a one-time listener authorization state.
+pub fn create_listener_state() -> String {
+    let state = generate_state();
+    let mut states = LISTENER_STATES
+        .write()
+        .unwrap_or_else(|err| err.into_inner());
+    store_listener_state(&mut states, state.clone(), Utc::now());
+    state
+}
+
+/// Consume the listener state identified by `state`, returning whether it was
+/// valid. Expired or already used states return `false`.
+pub fn take_listener_state(state: &str, now: DateTime<Utc>) -> bool {
+    let mut states = LISTENER_STATES
+        .write()
+        .unwrap_or_else(|err| err.into_inner());
+    take_listener_state_entry(&mut states, state, now)
+}
+
 /// Percent-encode a query value; RFC 3986 unreserved characters are kept and
 /// spaces become `%20` (not `+`, which some OAuth providers read literally).
 fn encode_query_value(value: &str) -> String {
@@ -147,6 +203,26 @@ pub fn google_link_authorize_url(client_id: &str, redirect_uri: &str, state: &st
     )
 }
 
+/// Build the Google authorize URL for the listener authorization flow.
+///
+/// Unlike the link flow this asks for `access_type=offline` with
+/// `prompt=consent`, so Google always issues a refresh token the listener can
+/// use without any interactive step.
+pub fn google_listener_authorize_url(client_id: &str, redirect_uri: &str, state: &str) -> String {
+    authorize_url(
+        GOOGLE_AUTHORIZE_URL,
+        &[
+            ("response_type", "code"),
+            ("client_id", client_id),
+            ("scope", GOOGLE_SCOPE_YOUTUBE_READONLY),
+            ("state", state),
+            ("redirect_uri", redirect_uri),
+            ("access_type", "offline"),
+            ("prompt", "consent"),
+        ],
+    )
+}
+
 /// Read the Google OAuth client credentials from `YOUTUBE_TOKEN`.
 ///
 /// The environment variable is checked for presence first so a missing
@@ -182,6 +258,19 @@ pub fn start_google_link(discord_id: u64) -> Result<String, String> {
     let (client_id, _) = google_client_credentials()?;
     let state = create_link_intent(discord_id);
     Ok(google_link_authorize_url(&client_id, &redirect_uri, &state))
+}
+
+/// Create a listener state and return the Google authorize URL that grants the
+/// listener offline access. `Err` when the Google OAuth settings are missing.
+pub fn start_google_listener() -> Result<String, String> {
+    let redirect_uri = google_oauth_redirect_uri()?;
+    let (client_id, _) = google_client_credentials()?;
+    let state = create_listener_state();
+    Ok(google_listener_authorize_url(
+        &client_id,
+        &redirect_uri,
+        &state,
+    ))
 }
 
 /// 302-redirect to `location`, used by the OAuth callbacks.
@@ -298,6 +387,26 @@ pub async fn start_handler(
     }
 }
 
+/// `POST /v1/auth/google/listener/start`: create a one-time listener state and
+/// return the Google authorize URL that grants the YouTube listener offline
+/// access. Admin only.
+#[post("/v1/auth/google/listener/start")]
+pub async fn google_listener_start_handler(
+    req: HttpRequest,
+) -> Result<impl Responder, ServerError> {
+    if extract_admin_claims(&req).is_none() {
+        return Ok(HttpResponse::Forbidden().finish());
+    }
+
+    match start_google_listener() {
+        Ok(url) => Ok(HttpResponse::Ok().json(json!({ "url": url }))),
+        Err(err) => {
+            log::error!("Google listener authorization unavailable: {err}");
+            Ok(HttpResponse::ServiceUnavailable().body("YouTube 監聽器授權功能尚未設定"))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -360,6 +469,57 @@ mod tests {
 
         assert_eq!(take_link_intent(&state, Utc::now()), Some(556_677_888));
         assert_eq!(take_link_intent(&state, Utc::now()), None);
+    }
+
+    #[test]
+    fn store_listener_state_prunes_expired_entries() {
+        let now = Utc::now();
+        let mut states = vec![ListenerState {
+            state: "expired".to_string(),
+            expires_at: now - ChronoDuration::seconds(1),
+        }];
+        states.push(ListenerState {
+            state: "alive".to_string(),
+            expires_at: now + ChronoDuration::minutes(5),
+        });
+
+        store_listener_state(&mut states, "fresh".to_string(), now);
+
+        let names: Vec<&str> = states.iter().map(|entry| entry.state.as_str()).collect();
+        assert_eq!(names, vec!["alive", "fresh"]);
+        assert!(states[1].expires_at > now + ChronoDuration::minutes(9));
+    }
+
+    #[test]
+    fn take_listener_state_entry_is_single_use_and_rejects_expired() {
+        let now = Utc::now();
+        let mut states = Vec::new();
+        store_listener_state(&mut states, "usable".to_string(), now);
+        store_listener_state(&mut states, "stale".to_string(), now);
+        // Force one entry to be expired.
+        for entry in &mut states {
+            if entry.state == "stale" {
+                entry.expires_at = now - ChronoDuration::seconds(1);
+            }
+        }
+
+        assert!(take_listener_state_entry(&mut states, "usable", now));
+        assert!(!take_listener_state_entry(&mut states, "usable", now));
+        assert!(!take_listener_state_entry(&mut states, "stale", now));
+        assert!(states.is_empty());
+    }
+
+    #[test]
+    fn listener_state_round_trips_through_global_store() {
+        let state = create_listener_state();
+
+        assert!(take_listener_state(&state, Utc::now()));
+        assert!(!take_listener_state(&state, Utc::now()));
+    }
+
+    #[test]
+    fn listener_state_rejects_unknown_values() {
+        assert!(!take_listener_state("never-issued", Utc::now()));
     }
 
     #[test]
@@ -435,6 +595,32 @@ mod tests {
         );
         // The readonly scope must be percent-encoded in the raw query string.
         assert!(url.contains("scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fyoutube.readonly"));
+    }
+
+    #[test]
+    fn google_listener_url_asks_for_offline_access() {
+        let url =
+            google_listener_authorize_url("google-client", "https://api.example.com/gcb", "xyz");
+        assert!(url.starts_with("https://accounts.google.com/o/oauth2/v2/auth?"));
+
+        let parsed = reqwest::Url::parse(&url).expect("URL should parse");
+        let params: std::collections::HashMap<String, String> =
+            parsed.query_pairs().into_owned().collect();
+
+        assert_eq!(
+            params.get("response_type").map(String::as_str),
+            Some("code")
+        );
+        assert_eq!(
+            params.get("scope").map(String::as_str),
+            Some("https://www.googleapis.com/auth/youtube.readonly")
+        );
+        assert_eq!(params.get("state").map(String::as_str), Some("xyz"));
+        assert_eq!(
+            params.get("access_type").map(String::as_str),
+            Some("offline")
+        );
+        assert_eq!(params.get("prompt").map(String::as_str), Some("consent"));
     }
 
     #[test]

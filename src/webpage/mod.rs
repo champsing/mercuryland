@@ -92,6 +92,7 @@ pub async fn run() -> Result<(), ServerError> {
             .service(auth::discord_oauth::start_handler)
             .service(auth::discord_oauth::callback_handler)
             .service(auth::link::start_handler)
+            .service(auth::link::google_listener_start_handler)
             .service(auth::google::callback_handler)
             .service(auth::tick::handler)
             .service(auth::logout::handler)

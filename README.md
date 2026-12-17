@@ -16,9 +16,9 @@
 
 後端是一個 **Rust** 二進位檔（edition 2024），在 tokio 執行環境中並行運行三個任務：
 
-1. **Web API**：actix-web，監聽 `0.0.0.0:8080`，提供 30 條已註冊的 `/v1` 路由。
+1. **Web API**：actix-web，監聽 `0.0.0.0:8080`，提供 31 條已註冊的 `/v1` 路由。
 2. **Discord 機器人**：poise / serenity，提供 10 個頂層斜線指令（含子指令共 20 個）。
-3. **YouTube 監聽器**：每 60 秒檢查直播狀態，透過 YouTube Data API v3 讀取聊天室並即時計幣。
+3. **YouTube 監聽器**：每 60 秒檢查直播狀態，透過 YouTube Data API v3 讀取聊天室並即時計幣。授權方式為 Google OAuth2 授權碼流程 + 離線 refresh token（`data/youtube.secret`），由管理員在設定頁完成授權。
 
 前端是 **Vue 3 + TypeScript** 製作的暗色系 SPA，使用 Vite 7、vue-router 4、Vuestic UI 與 Tailwind CSS。頁面涵蓋歡迎頁、水星伺服器、直播隨選、直播懲罰、幸運轉盤、水星排行、管理設定、聯絡我們與法務頁面。
 
@@ -112,7 +112,7 @@
 | Web      | actix-web 4.9（actix-cors、actix-files、actix-multipart）                   |
 | 資料庫   | rusqlite 0.32（bundled SQLite）、r2d2 + r2d2_sqlite、sea-query 0.32         |
 | Discord  | poise 0.6.1、serenity 0.12.4                                                |
-| YouTube  | google-youtube3 6.0、yup_oauth2（Device Flow）、reqwest                     |
+| YouTube  | google-youtube3 6.0、yup_oauth2（authorized user refresh token）、reqwest   |
 | 認證     | JWT（HMAC-SHA256）、hmac、sha2                                              |
 | 執行環境 | tokio 1.44（multi-thread）                                                  |
 | 其他     | chrono、uuid（v4/v5/v7）、regex、once_cell、itertools、tempfile、env_logger |
@@ -267,12 +267,13 @@
 
 ### 頻道連結
 
-| 方法 | 路徑                       | 說明                                                                                                 | 權限       |
-| ---- | -------------------------- | ---------------------------------------------------------------------------------------------------- | ---------- |
-| POST | `/v1/link/start`           | 依 body 的 `provider`（`discord` 或 `google`）建立一次性 link intent，回傳 `{"url": ...}` 授權網址   | 登入使用者 |
-| GET  | `/v1/auth/google/callback` | Google OAuth2 回呼：以授權碼取得該 Google 帳號旗下的 YouTube 頻道並完成綁定，302 導回 `/link/result` | 公開       |
+| 方法 | 路徑                             | 說明                                                                                                                                                                           | 權限       |
+| ---- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
+| POST | `/v1/link/start`                 | 依 body 的 `provider`（`discord` 或 `google`）建立一次性 link intent，回傳 `{"url": ...}` 授權網址                                                                             | 登入使用者 |
+| POST | `/v1/auth/google/listener/start` | 建立一次性 listener state，回傳 `{"url": ...}` Google 授權網址（`access_type=offline`），供監聽器取得離線 refresh token                                                        | 管理員     |
+| GET  | `/v1/auth/google/callback`       | Google OAuth2 回呼：state 對應 link intent 時綁定該 Google 帳號旗下的 YouTube 頻道；對應 listener state 時將 refresh token 寫入 `data/youtube.secret`；302 導回 `/link/result` | 公開       |
 
-> 兩條連結路徑（Discord `connections` scope 與 Google `youtube.readonly` scope）最後都走同一個綁定服務，成功或失敗都會導向前端 `/link/result` 頁面。
+> 兩條連結路徑（Discord `connections` scope 與 Google `youtube.readonly` scope）最後都走同一個綁定服務，成功或失敗都會導向前端 `/link/result` 頁面。監聽器授權也共用同一個 Google callback，成功時導向 `?status=ok&listener=1`。
 
 ### 轉盤
 
@@ -326,7 +327,7 @@
 | GET  | `/v1/audit/list`   | 稽核日誌列表（`?from=&to=&category=&actor=&action=&limit=&offset=`；`from`／`to` 為含端點的 `YYYY-MM-DD`，最長 366 天；相容舊版 `?date=`；回傳 `X-Total-Count`） | 管理員 |
 | GET  | `/v1/audit/actors` | 依 Discord／YouTube ID 查詢頭像與名稱（`?ids=`／`?youtube=` 逗號分隔，各上限 100 個）                                                                            | 管理員 |
 
-> 已註冊路由共 **30 條**。管理員判定方式：管理員 API 只接受 JWT 中 `admin: true` 的 claim；此 claim 於登入時依 `data/config.json` 的 `discord.admin` 清單計算，並在每次 `/v1/auth/tick` 續期時重新計算。
+> 已註冊路由共 **31 條**。管理員判定方式：管理員 API 只接受 JWT 中 `admin: true` 的 claim；此 claim 於登入時依 `data/config.json` 的 `discord.admin` 清單計算，並在每次 `/v1/auth/tick` 續期時重新計算。
 
 ---
 
@@ -498,6 +499,14 @@ Discord 帳號與 YouTube 頻道的綁定已從 Device Flow（驗證碼）改為
 
 Discord 的 `/link` 指令不再私訊 Device Flow 驗證碼，改為直接回覆上述兩條授權連結（ephemeral 訊息，各綁定一組 link intent）。無論從網頁或 Discord 進入，結果都會導向前端 `/link/result` 頁面（成功顯示頻道 ID；失敗依 `reason` 顯示對應訊息）。
 
+### 授權 YouTube 監聽器
+
+YouTube 監聽器不再使用 OAuth2 Device Flow（私訊驗證碼），改用 **Google OAuth2 授權碼流程 + 離線 refresh token**，與頻道連結的 Google 路徑共用同一支 OAuth client（`YOUTUBE_TOKEN`）與同一個 callback（`/v1/auth/google/callback`）：
+
+1. 管理員在網站設定頁按「授權 YouTube 監聽器」，前端呼叫 `POST /v1/auth/google/listener/start`（admin only），後端建立一次性 listener state（10 分鐘有效、單次使用）並回傳 Google 授權網址（`scope=youtube.readonly`、`access_type=offline`、`prompt=consent`，確保一定發放 refresh token）。
+2. 完成授權後，callback 交換授權碼並把 refresh token 以 `AuthorizedUserSecret` JSON 格式（`client_id`、`client_secret`、`refresh_token`、`type: authorized_user`，權限 0600、先寫暫存檔再 rename）寫入 `data/youtube.secret`，成功時寫入 `auth.youtube_listener_authorized` 稽核紀錄，並導向 `/link/result?status=ok&listener=1`。
+3. 監聽器啟動時讀取 `data/youtube.secret`（yup_oauth2 的 `AuthorizedUserAuthenticator` 只用 refresh token 換 access token，不會觸發任何互動流程）；檔案不存在或格式無效時會私訊第一位管理員提示重新授權，並由重啟迴圈每 60 秒重試，授權完成後會自動接上新的 token。
+
 ---
 
 ## 本地開發
@@ -516,7 +525,7 @@ Discord 的 `/link` 指令不再私訊 Device Flow 驗證碼，改為直接回�
 | 變數                          | 說明                                                                                                   |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `DISCORD_TOKEN`               | Discord Bot Token                                                                                      |
-| `YOUTUBE_TOKEN`               | YouTube OAuth 用戶端密鑰 JSON（監聽器 Device Flow 與 Google 連結流程共用）                             |
+| `YOUTUBE_TOKEN`               | YouTube OAuth 用戶端密鑰 JSON（監聽器授權與 Google 連結流程共用同一支 client）                         |
 | `DISCORD_OAUTH_CLIENT_ID`     | Discord OAuth2 用戶端 ID（必填，缺少時登入／連結端點回 503）                                           |
 | `DISCORD_OAUTH_CLIENT_SECRET` | Discord OAuth2 用戶端密鑰（必填）                                                                      |
 | `DISCORD_OAUTH_REDIRECT_URI`  | Discord OAuth2 回呼網址（必填，需與 Discord Developer Portal 設定一致；登入與連結共用同一個 callback） |
@@ -541,10 +550,10 @@ Discord 的 `/link` 指令不再私訊 Device Flow 驗證碼，改為直接回�
 其他執行期檔案：
 
 - `data/sqlite.db`：SQLite 資料庫（WAL 模式）
-- `data/youtube.secret`：Device Flow 取得的 OAuth token（首次啟動後產生）
+- `data/youtube.secret`：YouTube 監聽器的 `AuthorizedUserSecret` JSON（由管理員在設定頁完成「授權 YouTube 監聽器」後寫入；舊版 Device Flow 的 token 檔格式已不相容，需重新授權一次）
 - `logs/`：稽核日誌（每日依分類分檔，可用 `AUDIT_LOG_DIR` 覆寫；已結束的日期會自動壓縮為 `.log.gz`）
 
-> 首次啟動 YouTube 監聽器時，若 `data/youtube.secret` 不存在，機器人會私訊第一位管理員 Device Flow 驗證碼，完成授權後才會開始監聽。
+> 若 `data/youtube.secret` 不存在或格式無效，YouTube 監聽器會私訊第一位管理員，提示到網站設定頁按「授權 YouTube 監聽器」重新授權；授權完成後監聽器會在下次重試時自動使用新的 token。
 
 ### 啟動
 
@@ -810,8 +819,8 @@ mercuryland/
 │   ├── error.rs                      # ServerError
 │   ├── audit.rs                      # JSONL 稽核日誌寫入器（每日依分類分檔）
 │   ├── webpage/                      # actix-web API
-│   │   ├── mod.rs                    # 25 條路由註冊、CORS、匿名快取啟動
-│   │   ├── auth/                     # Discord OAuth（登入＋連結）、Google OAuth 連結回呼、link intent、login、tick、JWT 驗證
+│   │   ├── mod.rs                    # 31 條路由註冊、CORS
+│   │   ├── auth/                     # Discord OAuth（登入＋連結）、Google OAuth 回呼（連結＋監聽器授權）、link/listener state、login、tick、JWT 驗證
 │   │   ├── wheel/                    # submit（update.rs 未編譯）
 │   │   ├── video/                    # VOD CRUD、metadata、批次上傳
 │   │   ├── penalty/                  # 懲罰 CRUD、詳情、歷史
@@ -845,14 +854,14 @@ mercuryland/
 
 ## 第三方整合
 
-| 服務                    | 用途                                                                                                                                             |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Discord**             | 機器人、斜線指令、OAuth2 登入、公告、匿名頻道與退款流程                                                                                          |
-| **YouTube Data API v3** | 直播偵測、聊天室訊息讀取（60 秒輪詢）、OAuth 2.0 Device Flow（監聽器）；頻道連結改走 Discord `connections` 與 Google OAuth（`youtube.readonly`） |
-| **YouTube 直播頁面**    | 由 `/channel/{id}/live` 的 HTML 解析直播 video ID                                                                                                |
-| **Cloudflare Pages**    | 前端靜態託管與自動部署                                                                                                                           |
-| **Cloudflare Tunnel**   | 後端 SSH 部署隧道與 `api.mercuryland.pp.ua` 反向代理                                                                                             |
-| **Google Fonts**        | Source Sans Pro、Playfair Display、Material Icons                                                                                                |
+| 服務                    | 用途                                                                                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Discord**             | 機器人、斜線指令、OAuth2 登入、公告、匿名頻道與退款流程                                                                                                      |
+| **YouTube Data API v3** | 直播偵測、聊天室訊息讀取（60 秒輪詢）、OAuth 2.0 授權碼流程（監聽器離線 refresh token；頻道連結走 Discord `connections` 與 Google OAuth `youtube.readonly`） |
+| **YouTube 直播頁面**    | 由 `/channel/{id}/live` 的 HTML 解析直播 video ID                                                                                                            |
+| **Cloudflare Pages**    | 前端靜態託管與自動部署                                                                                                                                       |
+| **Cloudflare Tunnel**   | 後端 SSH 部署隧道與 `api.mercuryland.pp.ua` 反向代理                                                                                                         |
+| **Google Fonts**        | Source Sans Pro、Playfair Display、Material Icons                                                                                                            |
 
 ---
 

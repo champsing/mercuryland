@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
     isLinkSuccess,
+    isListenerResult,
     linkResultMessage,
     parseLinkResultQuery,
 } from "../linkResult";
@@ -17,6 +18,16 @@ describe("parseLinkResultQuery", () => {
             status: "ok",
             reason: null,
             channel: "UC_x5XG1OV2P6uZZ5FSM9Ttw",
+            listener: null,
+        });
+    });
+
+    it("extracts the listener flag", () => {
+        expect(parseLinkResultQuery({ status: "ok", listener: "1" })).toEqual({
+            status: "ok",
+            reason: null,
+            channel: null,
+            listener: "1",
         });
     });
 
@@ -25,6 +36,7 @@ describe("parseLinkResultQuery", () => {
             status: null,
             reason: null,
             channel: null,
+            listener: null,
         });
     });
 
@@ -33,6 +45,7 @@ describe("parseLinkResultQuery", () => {
             status: null,
             reason: null,
             channel: null,
+            listener: null,
         });
     });
 
@@ -56,6 +69,25 @@ describe("isLinkSuccess", () => {
     });
 });
 
+describe("isListenerResult", () => {
+    it("is true only when listener is 1", () => {
+        expect(isListenerResult(parseLinkResultQuery({ listener: "1" }))).toBe(
+            true,
+        );
+        expect(isListenerResult(parseLinkResultQuery({ listener: "0" }))).toBe(
+            false,
+        );
+        expect(isListenerResult(parseLinkResultQuery({}))).toBe(false);
+    });
+
+    it("does not treat listener results as channel links", () => {
+        const query = parseLinkResultQuery({ status: "ok", listener: "1" });
+        expect(isLinkSuccess(query.status)).toBe(true);
+        expect(query.channel).toBeNull();
+        expect(isListenerResult(query)).toBe(true);
+    });
+});
+
 describe("linkResultMessage", () => {
     it("maps no_youtube_connection to a Discord hint", () => {
         expect(linkResultMessage("no_youtube_connection")).toContain(
@@ -69,6 +101,12 @@ describe("linkResultMessage", () => {
 
     it("maps exchange_failed to a retry hint", () => {
         expect(linkResultMessage("exchange_failed")).toContain("授權交換失敗");
+    });
+
+    it("maps no_refresh_token to a consent hint", () => {
+        expect(linkResultMessage("no_refresh_token")).toContain(
+            "refresh token",
+        );
     });
 
     it("maps link_failed to a generic failure hint", () => {
