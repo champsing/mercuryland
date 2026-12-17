@@ -111,6 +111,17 @@ interface ActorProfileResponse {
 }
 
 /**
+ * Display label for an audit actor.
+ *
+ * System actors read as `系統：<id>` so new system services need no id → name
+ * mapping; everything else keeps the raw `kind:id` (or bare `kind`) form.
+ */
+export function actorLabel(kind: string, id: string): string {
+    if (kind === "system") return id ? `系統：${id}` : "系統";
+    return id ? `${kind}:${id}` : kind;
+}
+
+/**
  * Resolve Discord and YouTube actor IDs to names and avatar URLs.
  *
  * Returns a map keyed by `platform:id`. Invalid or blank IDs are skipped; the

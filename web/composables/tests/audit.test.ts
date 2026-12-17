@@ -6,6 +6,7 @@ vi.mock("@composables/axios", () => ({
 
 import api from "@composables/axios";
 import {
+    actorLabel,
     AUDIT_PAGE_SIZE,
     auditRangeQuery,
     fetchActorProfiles,
@@ -155,6 +156,25 @@ describe("fetchActorProfiles", () => {
 
         expect(get).not.toHaveBeenCalled();
         expect(profiles).toEqual({});
+    });
+});
+
+describe("actorLabel", () => {
+    it("labels system actors as 系統：<id>", () => {
+        expect(actorLabel("system", "youtube_listener")).toBe(
+            "系統：youtube_listener",
+        );
+    });
+
+    it("falls back to 系統 when a system actor has no id", () => {
+        expect(actorLabel("system", "")).toBe("系統");
+    });
+
+    it("keeps kind:id for other kinds and bare kind without an id", () => {
+        expect(actorLabel("admin", "123456789")).toBe("admin:123456789");
+        expect(actorLabel("discord", "42")).toBe("discord:42");
+        expect(actorLabel("youtube", "UCabc")).toBe("youtube:UCabc");
+        expect(actorLabel("discord", "")).toBe("discord");
     });
 });
 
