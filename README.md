@@ -485,7 +485,7 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 5. `Login.vue` 每 10 分鐘呼叫 `POST /v1/auth/tick` 續期；續期時 `admin` 會依 `CONFIG.discord.admin` 重新計算，而不是沿用舊 token 的值。
 6. axios 攔截器會替非白名單請求加上 `Authorization: Bearer <token>`。
 
-> 舊版 8 碼驗證碼流程（Discord `/auth` + `POST /v1/auth/login`）暫時保留作為備用，簽發的 token 固定帶有 `admin: true`，預計下一版移除。
+> 舊版 8 碼驗證碼流程（Discord `/auth` + `POST /v1/auth/login`）暫時保留作為備用，簽發的 token 固定帶有 `admin: true`，預計下一版移除。登入彈窗的 Discord 按鈕下方也提供驗證碼備援登入。
 
 > JWT 簽署金鑰在每次伺服器啟動時隨機產生。伺服器重啟後所有既有 session 立即失效，管理員必須重新登入。這是刻意的設計，避免永久管理員 session。
 
