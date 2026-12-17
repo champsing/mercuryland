@@ -334,24 +334,24 @@
 
 機器人以 poise / serenity 實作，使用全域斜線指令，指令描述與回應皆為繁體中文。共有 10 個頂層指令、20 個含子指令。
 
-| 指令                 | 說明                                                                                                                                        |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/auth`              | （管理）產生 8 碼英數驗證碼（舊版登入備用，30 分鐘內有效、單次使用）                                                                        |
-| `/coin`              | 查詢自己或指定 YouTube 頻道的水星幣餘額                                                                                                     |
-| `/give`              | （管理）給予或扣除指定使用者的水星幣                                                                                                        |
-| `/link`              | 連結 Discord 與 YouTube 頻道；未連結時以私密訊息回覆兩條 OAuth 授權連結（Discord `connections` 或 Google），不再使用 Device Flow 私訊驗證碼 |
-| `/unlink`            | 解除 Discord 與 YouTube 頻道連結                                                                                                            |
-| `/help`              | 顯示指令教學                                                                                                                                |
-| `/refund close`      | （管理）關閉退款討論串                                                                                                                      |
-| `/refund reopen`     | （管理）重新開啟退款討論串                                                                                                                  |
-| `/purchase booster`  | 購買懲罰加倍卡（等級 2–9 + 懲罰內容），公告於水星幣頻道                                                                                     |
-| `/purchase overtime` | 購買加班台時數（小時 + 留言），每小時 1000 水星幣                                                                                           |
-| `/vote nominate`     | 提名投票選項                                                                                                                                |
-| `/vote revoke`       | 撤回提名                                                                                                                                    |
-| `/vote deadline`     | 設定投票截止時間                                                                                                                            |
-| `/vote conclude`     | 結算投票結果                                                                                                                                |
-| `/vote clear`        | 清除投票資料                                                                                                                                |
-| `/anonymous create`  | **已停用**（匿名頻道功能不再載入 Discord bot）                                                                                              |
+| 指令                 | 說明                                                                                                                                                            |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/auth`              | （管理）產生 8 碼英數驗證碼（舊版登入備用，30 分鐘內有效、單次使用）                                                                                            |
+| `/coin`              | 查詢自己或指定 YouTube 頻道的水星幣餘額                                                                                                                         |
+| `/give`              | （管理）給予或扣除指定使用者的水星幣                                                                                                                            |
+| `/link`              | 連結 Discord 與 YouTube 頻道；未連結時以 ephemeral（僅自己可見）訊息回覆兩條 OAuth 授權連結（Discord `connections` 或 Google），不再使用 Device Flow 私訊驗證碼 |
+| `/unlink`            | 解除 Discord 與 YouTube 頻道連結                                                                                                                                |
+| `/help`              | 顯示指令教學                                                                                                                                                    |
+| `/refund close`      | （管理）關閉退款討論串                                                                                                                                          |
+| `/refund reopen`     | （管理）重新開啟退款討論串                                                                                                                                      |
+| `/purchase booster`  | 購買懲罰加倍卡（等級 2–9 + 懲罰內容），公告於水星幣頻道                                                                                                         |
+| `/purchase overtime` | 購買加班台時數（小時 + 留言），每小時 1000 水星幣                                                                                                               |
+| `/vote nominate`     | 提名投票選項                                                                                                                                                    |
+| `/vote revoke`       | 撤回提名                                                                                                                                                        |
+| `/vote deadline`     | 設定投票截止時間                                                                                                                                                |
+| `/vote conclude`     | 結算投票結果                                                                                                                                                    |
+| `/vote clear`        | 清除投票資料                                                                                                                                                    |
+| `/anonymous create`  | **已停用**（匿名頻道功能不再載入 Discord bot）                                                                                                                  |
 
 > `/link` 有 2 小時的使用冷卻。YouTube 聊天室也支援文字指令 `/purchase booster <等級> <內容>`，由監聽器直接處理。
 
