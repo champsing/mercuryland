@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+    actorLabel as actorLabelText,
     AUDIT_PAGE_SIZE,
     auditRangeQuery,
     fetchActorProfiles,
@@ -9,7 +10,13 @@ import {
 } from "@/composables/audit";
 import { useAuthState } from "@/composables/authState";
 import { formatDate, parseDate } from "@/composables/utils";
-import { BrandDiscord, BrandYoutube, Gavel } from "@vicons/tabler";
+import {
+    BrandDiscord,
+    BrandYoutube,
+    Gavel,
+    Settings,
+    Terminal,
+} from "@vicons/tabler";
 import { computed, ref, watch, type Component } from "vue";
 import { RouterLink } from "vue-router";
 import { VaDateInput, VaIcon, VaInput, VaModal } from "vuestic-ui";
@@ -129,9 +136,7 @@ function targetLabel(record: AuditRecord): string {
 }
 
 function actorLabel(record: AuditRecord): string {
-    return record.actor.id
-        ? `${record.actor.kind}:${record.actor.id}`
-        : record.actor.kind;
+    return actorLabelText(record.actor.kind, record.actor.id);
 }
 
 interface ActorSource {
@@ -155,9 +160,17 @@ const ACTOR_SOURCES: Record<string, ActorSource> = {
     admin: {
         icon: Gavel,
         class: "text-amber-300",
-        label: "管理員",
+        label: "管理員（設定檔授權）",
+    },
+    system: {
+        icon: Settings,
+        class: "text-zinc-300",
+        label: "系統（程式本身）",
     },
 };
+
+/** Legend entries; new actor kinds appear here automatically. */
+const actorSourceEntries = Object.entries(ACTOR_SOURCES);
 
 function actorSource(record: AuditRecord): ActorSource | null {
     return ACTOR_SOURCES[record.actor.kind] ?? null;
@@ -475,13 +488,35 @@ watch(
                             {{ total }}
                         </span>
                         筆
+                        <template v-if="hasLoaded">
+                            ／ 已顯示
+                            <span
+                                class="font-semibold text-zinc-200 tabular-nums"
+                            >
+                                {{ items.length }}
+                            </span>
+                        </template>
                     </p>
-                    <p v-if="hasLoaded">
-                        已顯示
-                        <span class="font-semibold text-zinc-200 tabular-nums">
-                            {{ items.length }}
+                    <div
+                        class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+                        title="來源圖例"
+                        aria-label="來源圖例"
+                    >
+                        <span
+                            v-for="[kind, source] in actorSourceEntries"
+                            :key="kind"
+                            class="inline-flex items-center gap-1"
+                        >
+                            <VaIcon
+                                size="small"
+                                :class="source.class"
+                                aria-hidden="true"
+                            >
+                                <component :is="source.icon" />
+                            </VaIcon>
+                            <span>{{ source.label }}</span>
                         </span>
-                    </p>
+                    </div>
                 </div>
 
                 <div
@@ -587,6 +622,17 @@ watch(
                                         loading="lazy"
                                         referrerpolicy="no-referrer"
                                     />
+                                    <span
+                                        v-else-if="
+                                            row.record.actor.kind === 'system'
+                                        "
+                                        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-700 text-zinc-300"
+                                        aria-hidden="true"
+                                    >
+                                        <VaIcon size="small">
+                                            <Terminal />
+                                        </VaIcon>
+                                    </span>
                                     <VaIcon
                                         v-if="row.source"
                                         size="small"
@@ -627,16 +673,6 @@ watch(
                     </div>
 
                     <div class="mt-4 flex flex-col items-center gap-2">
-                        <p class="text-sm text-zinc-400">
-                            已顯示
-                            <span class="tabular-nums text-zinc-200">{{
-                                items.length
-                            }}</span>
-                            / 共
-                            <span class="tabular-nums text-zinc-200">{{
-                                total
-                            }}</span>
-                        </p>
                         <button
                             v-if="hasMore"
                             type="button"
@@ -728,6 +764,32 @@ watch(
                             </VaIcon>
                             <span class="font-medium">{{
                                 profileLabel(selectedProfile)
+                            }}</span>
+                        </dd>
+                        <dd
+                            v-else-if="selectedRecord.actor.kind === 'system'"
+                            class="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-200"
+                            :title="`${selectedRecord.actor.kind} · ${selectedRecord.actor.id}`"
+                        >
+                            <span
+                                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-700 text-zinc-300"
+                                aria-hidden="true"
+                            >
+                                <VaIcon size="small">
+                                    <Terminal />
+                                </VaIcon>
+                            </span>
+                            <VaIcon
+                                v-if="selectedSource"
+                                size="small"
+                                :class="selectedSource.class"
+                                role="img"
+                                :aria-label="selectedSource.label"
+                            >
+                                <component :is="selectedSource.icon" />
+                            </VaIcon>
+                            <span class="break-words font-medium">{{
+                                actorLabel(selectedRecord)
                             }}</span>
                         </dd>
                         <dd

@@ -16,7 +16,7 @@
 
 後端是一個 **Rust** 二進位檔（edition 2024），在 tokio 執行環境中並行運行三個任務：
 
-1. **Web API**：actix-web，監聽 `0.0.0.0:8080`，提供 31 條已註冊的 `/v1` 路由。
+1. **Web API**：actix-web，監聽 `0.0.0.0:8080`，提供 32 條已註冊的 `/v1` 路由。
 2. **Discord 機器人**：poise / serenity，提供 10 個頂層斜線指令（含子指令共 20 個）。
 3. **YouTube 監聽器**：每 60 秒檢查直播狀態，透過 YouTube Data API v3 讀取聊天室並即時計幣。授權方式為 Google OAuth2 授權碼流程 + 離線 refresh token（`data/youtube.secret`），由管理員在設定頁完成授權。
 
@@ -211,7 +211,7 @@
 | 頻道設定   | 讀寫 `config` 表中的五個 Discord／YouTube 設定值       |
 | 匿名頻道   | **已停用**（設定頁保留灰色停用卡片；後端模組不再編譯） |
 
-管理設定頁使用新的玻璃卡片版面（`SettingCard`），在手機上會自動堆疊為單欄。桌面版維持三欄，稽核紀錄卡片位於頻道設定卡片的正下方。「稽核紀錄」卡片會開啟 `/settings/audit`（不在主導覽列中）；該頁提供日期區間、分類、Actor 與 Action 篩選，可展開單筆紀錄檢視變更前後的 JSON 內容，並以每次 100 筆分頁載入、「載入更多」續讀。Actor 欄位會依平台顯示頭像與名稱（Discord 帳號名稱或 YouTube 頻道名稱），並以 Discord／YouTube／管理員圖示標示來源。此頁僅限管理員使用。頁首會顯示前端建置版本（`<package 版本>-<UTC+8 的 YYYYMMDD>+<build UNIX 時間戳>`，由 Vite 寫入 `<head>` 的 `app-version` meta）；頁尾「保留一切權利」旁的 ⓘ 也會開啟「關於」視窗顯示同一個版本。
+管理設定頁使用新的玻璃卡片版面（`SettingCard`），在手機上會自動堆疊為單欄。桌面版維持三欄，稽核紀錄卡片位於頻道設定卡片的正下方。「稽核紀錄」卡片會開啟 `/settings/audit`（不在主導覽列中）；該頁提供日期區間、分類、Actor 與 Action 篩選，可展開單筆紀錄檢視變更前後的 JSON 內容，並以每次 100 筆分頁載入、「載入更多」續讀。Actor 欄位會依平台顯示頭像與名稱（Discord 帳號名稱或 YouTube 頻道名稱），並以 Discord／YouTube／管理員圖示標示來源；`actor.kind` 為 `system` 的紀錄不查頭像，改顯示終端機頭像與齒輪來源圖示，名稱為 `系統：<id>`（`id` 為原始服務識別碼，例如 `系統：youtube_listener`）。此頁僅限管理員使用。頁首會顯示前端建置版本（`<package 版本>-<UTC+8 的 YYYYMMDD>+<build UNIX 時間戳>`，由 Vite 寫入 `<head>` 的 `app-version` meta）；頁尾「保留一切權利」旁的 ⓘ 也會開啟「關於」視窗顯示同一個版本。
 
 ### 其他頁面
 
@@ -267,11 +267,12 @@
 
 ### 頻道連結
 
-| 方法 | 路徑                             | 說明                                                                                                                                                                           | 權限       |
-| ---- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
-| POST | `/v1/link/start`                 | 依 body 的 `provider`（`discord` 或 `google`）建立一次性 link intent，回傳 `{"url": ...}` 授權網址                                                                             | 登入使用者 |
-| POST | `/v1/auth/google/listener/start` | 建立一次性 listener state，回傳 `{"url": ...}` Google 授權網址（`access_type=offline`），供監聽器取得離線 refresh token                                                        | 管理員     |
-| GET  | `/v1/auth/google/callback`       | Google OAuth2 回呼：state 對應 link intent 時綁定該 Google 帳號旗下的 YouTube 頻道；對應 listener state 時將 refresh token 寫入 `data/youtube.secret`；302 導回 `/link/result` | 公開       |
+| 方法 | 路徑                              | 說明                                                                                                                                                                           | 權限       |
+| ---- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
+| POST | `/v1/link/start`                  | 依 body 的 `provider`（`discord` 或 `google`）建立一次性 link intent，回傳 `{"url": ...}` 授權網址                                                                             | 登入使用者 |
+| POST | `/v1/auth/google/listener/start`  | 建立一次性 listener state，回傳 `{"url": ...}` Google 授權網址（`access_type=offline`），供監聽器取得離線 refresh token                                                        | 管理員     |
+| GET  | `/v1/auth/google/listener/status` | 回傳 `{"authorized_at": ...}`：上次寫入 `data/youtube.secret` 的檔案時間（RFC 3339），尚未授權時為 `null`                                                                      | 管理員     |
+| GET  | `/v1/auth/google/callback`        | Google OAuth2 回呼：state 對應 link intent 時綁定該 Google 帳號旗下的 YouTube 頻道；對應 listener state 時將 refresh token 寫入 `data/youtube.secret`；302 導回 `/link/result` | 公開       |
 
 > 兩條連結路徑（Discord `connections` scope 與 Google `youtube.readonly` scope）最後都走同一個綁定服務，成功或失敗都會導向前端 `/link/result` 頁面。監聽器授權也共用同一個 Google callback，成功時導向 `?status=ok&listener=1`。
 
@@ -327,7 +328,7 @@
 | GET  | `/v1/audit/list`   | 稽核日誌列表（`?from=&to=&category=&actor=&action=&limit=&offset=`；`from`／`to` 為含端點的 `YYYY-MM-DD`，最長 366 天；相容舊版 `?date=`；回傳 `X-Total-Count`） | 管理員 |
 | GET  | `/v1/audit/actors` | 依 Discord／YouTube ID 查詢頭像與名稱（`?ids=`／`?youtube=` 逗號分隔，各上限 100 個）                                                                            | 管理員 |
 
-> 已註冊路由共 **31 條**。管理員判定方式：管理員 API 只接受 JWT 中 `admin: true` 的 claim；此 claim 於登入時依 `data/config.json` 的 `discord.admin` 清單計算，並在每次 `/v1/auth/tick` 續期時重新計算。
+> 已註冊路由共 **32 條**。管理員判定方式：管理員 API 只接受 JWT 中 `admin: true` 的 claim；此 claim 於登入時依 `data/config.json` 的 `discord.admin` 清單計算，並在每次 `/v1/auth/tick` 續期時重新計算。
 
 ---
 
@@ -484,7 +485,7 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 5. `Login.vue` 每 10 分鐘呼叫 `POST /v1/auth/tick` 續期；續期時 `admin` 會依 `CONFIG.discord.admin` 重新計算，而不是沿用舊 token 的值。
 6. axios 攔截器會替非白名單請求加上 `Authorization: Bearer <token>`。
 
-> 舊版 8 碼驗證碼流程（Discord `/auth` + `POST /v1/auth/login`）暫時保留作為備用，簽發的 token 固定帶有 `admin: true`，預計下一版移除。
+> 舊版 8 碼驗證碼流程（Discord `/auth` + `POST /v1/auth/login`）暫時保留作為備用，簽發的 token 固定帶有 `admin: true`，預計下一版移除。登入彈窗的 Discord 按鈕下方也提供驗證碼備援登入。
 
 > JWT 簽署金鑰在每次伺服器啟動時隨機產生。伺服器重啟後所有既有 session 立即失效，管理員必須重新登入。這是刻意的設計，避免永久管理員 session。
 
@@ -819,7 +820,7 @@ mercuryland/
 │   ├── error.rs                      # ServerError
 │   ├── audit.rs                      # JSONL 稽核日誌寫入器（每日依分類分檔）
 │   ├── webpage/                      # actix-web API
-│   │   ├── mod.rs                    # 31 條路由註冊、CORS
+│   │   ├── mod.rs                    # 32 條路由註冊、CORS
 │   │   ├── auth/                     # Discord OAuth（登入＋連結）、Google OAuth 回呼（連結＋監聽器授權）、link/listener state、login、tick、JWT 驗證
 │   │   ├── wheel/                    # submit（update.rs 未編譯）
 │   │   ├── video/                    # VOD CRUD、metadata、批次上傳

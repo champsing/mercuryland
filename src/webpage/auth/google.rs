@@ -8,17 +8,21 @@
 //! listener authorization state and the offline refresh token is written to
 //! `data/youtube.secret` for the listener. Any other state is rejected.
 
-use super::link::{
-    google_client_credentials, link_channel, link_result_redirect, take_link_intent,
-    take_listener_state,
+use super::{
+    extract_admin_claims,
+    link::{
+        google_client_credentials, link_channel, link_result_redirect, take_link_intent,
+        take_listener_state,
+    },
 };
 use crate::{
     audit::{self, Actor, AuditRecord, Category},
     config::{google_oauth_redirect_uri, web_origin},
     error::ServerError,
+    webpage::run_blocking,
 };
-use actix_web::{HttpResponse, get, web};
-use chrono::Utc;
+use actix_web::{HttpRequest, HttpResponse, get, web};
+use chrono::{DateTime, SecondsFormat, Utc};
 use google_youtube3::yup_oauth2::authorized_user::AuthorizedUserSecret;
 use serde::Deserialize;
 use serde_json::json;
@@ -27,6 +31,7 @@ use std::{
     io::Write as _,
     os::unix::fs::OpenOptionsExt,
     path::Path,
+    time::SystemTime,
 };
 
 const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
@@ -368,9 +373,42 @@ async fn listener_callback(
     }
 }
 
+/// Render a filesystem modification time as an RFC 3339 UTC timestamp with
+/// whole-second precision, e.g. `2026-12-18T02:00:00+00:00`.
+fn mtime_to_rfc3339(modified: SystemTime) -> String {
+    let timestamp: DateTime<Utc> = modified.into();
+    timestamp.to_rfc3339_opts(SecondsFormat::Secs, false)
+}
+
+/// Report when `path` was last written, rendered as RFC 3339; `None` when the
+/// file does not exist yet (or its metadata cannot be read).
+fn listener_authorized_at(path: &Path) -> Option<String> {
+    let modified = fs::metadata(path).ok()?.modified().ok()?;
+    Some(mtime_to_rfc3339(modified))
+}
+
+/// `GET /v1/auth/google/listener/status`: report when the listener's refresh
+/// token was last persisted, so the settings card can show the previous
+/// authorization date. The timestamp is the modification time of
+/// `data/youtube.secret`; `authorized_at` is `null` while it does not exist.
+/// Admin only.
+#[get("/v1/auth/google/listener/status")]
+pub async fn listener_status_handler(req: HttpRequest) -> Result<HttpResponse, ServerError> {
+    if extract_admin_claims(&req).is_none() {
+        return Ok(HttpResponse::Forbidden().finish());
+    }
+
+    let authorized_at =
+        run_blocking(|| Ok(listener_authorized_at(Path::new(LISTENER_SECRET_PATH)))).await?;
+
+    Ok(HttpResponse::Ok().json(json!({ "authorized_at": authorized_at })))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::{SubsecRound, TimeZone};
+    use std::time::Duration;
 
     #[test]
     fn fetch_own_channel_parses_first_item() {
@@ -466,5 +504,49 @@ mod tests {
         }
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mtime_to_rfc3339_renders_whole_seconds_with_utc_offset() {
+        let timestamp = Utc.with_ymd_and_hms(2026, 12, 18, 2, 0, 0).unwrap();
+        let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(timestamp.timestamp() as u64);
+        assert_eq!(mtime_to_rfc3339(modified), "2026-12-18T02:00:00+00:00");
+
+        // Sub-second precision is truncated, never rounded into the next second.
+        let with_millis = modified + Duration::from_millis(999);
+        assert_eq!(mtime_to_rfc3339(with_millis), "2026-12-18T02:00:00+00:00");
+    }
+
+    #[test]
+    fn listener_authorized_at_reports_the_existing_file_mtime() {
+        let dir = std::env::temp_dir().join(format!(
+            "mercury_listener_status_test_{}",
+            std::process::id()
+        ));
+        let path = dir.join("youtube.secret");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create temp dir");
+        fs::write(&path, "{}").expect("write temp secret");
+
+        let authorized_at = listener_authorized_at(&path).expect("file exists");
+        let parsed = DateTime::parse_from_rfc3339(&authorized_at).expect("RFC 3339");
+        let modified: DateTime<Utc> = fs::metadata(&path)
+            .expect("metadata")
+            .modified()
+            .expect("mtime")
+            .into();
+        assert_eq!(parsed, modified.trunc_subsecs(0));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn listener_authorized_at_is_none_without_the_secret_file() {
+        let path = std::env::temp_dir().join(format!(
+            "mercury_listener_status_missing_{}.secret",
+            std::process::id()
+        ));
+        let _ = fs::remove_file(&path);
+        assert!(listener_authorized_at(&path).is_none());
     }
 }
