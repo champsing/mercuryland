@@ -13,7 +13,7 @@ interface AnonymousEntry {
 }
 
 // [DEPRECATED 2026-11] 匿名頻道功能已停用。模組保留在設定頁作為歷史紀錄，
-// 但顯示為灰色停用狀態，也不再呼叫 /api/anonymous/list。
+// 但顯示為灰色停用狀態，也不再呼叫 /v1/anonymous/list。
 const DEPRECATED = true;
 
 const showModal = ref(false);
@@ -34,7 +34,7 @@ async function fetchAnonymousData() {
     try {
         isLoading.value = true;
         loadError.value = "";
-        const response = await api.get(`/api/anonymous/list`);
+        const response = await api.get(`/v1/anonymous/list`);
         // Sort by ID in descending order (newest first)
         anonymousData.value = response.data.sort(
             (a: AnonymousEntry, b: AnonymousEntry) => b.id - a.id,

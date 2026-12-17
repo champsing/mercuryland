@@ -106,7 +106,7 @@ describe("fetchVodMetadata", () => {
         );
 
         expect(post).toHaveBeenCalledWith(
-            "/api/video/metadata",
+            "/v1/video/metadata",
             { url: "dQw4w9WgXcQ" },
             { signal: undefined, timeout: undefined },
         );

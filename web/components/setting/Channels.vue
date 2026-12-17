@@ -20,7 +20,7 @@ const pillClass =
 // --- 懲罰頻道 ---
 async function openPenaltyChannelModal() {
     try {
-        const { data } = await api.get("/api/setting/config?id=0");
+        const { data } = await api.get("/v1/setting/config?id=0");
         penaltyChannel.value = data.value;
         showPenaltyChannelModal.value = true;
     } catch (error) {
@@ -30,7 +30,7 @@ async function openPenaltyChannelModal() {
 
 async function savePenaltyChannel() {
     try {
-        await api.post("/api/setting/config", {
+        await api.post("/v1/setting/config", {
             id: 0,
             value: penaltyChannel.value,
         });
@@ -43,7 +43,7 @@ async function savePenaltyChannel() {
 // --- 交易所頻道 ---
 async function openCoinChannelModal() {
     try {
-        const { data } = await api.get("/api/setting/config?id=1");
+        const { data } = await api.get("/v1/setting/config?id=1");
         coinChannel.value = data.value; // 修正：原代碼誤寫為 penaltyChannel
         showCoinChannelModal.value = true;
     } catch (error) {
@@ -53,7 +53,7 @@ async function openCoinChannelModal() {
 
 async function saveCoinChannel() {
     try {
-        await api.post("/api/setting/config", {
+        await api.post("/v1/setting/config", {
             id: 1,
             value: coinChannel.value,
         });
@@ -68,8 +68,8 @@ async function openVoteConfigModal() {
     try {
         // 使用 Promise.all 同時發送請求，效率更高
         const [resChannel, resMsg] = await Promise.all([
-            api.get("/api/setting/config?id=2"),
-            api.get("/api/setting/config?id=3"),
+            api.get("/v1/setting/config?id=2"),
+            api.get("/v1/setting/config?id=3"),
         ]);
         voteChannel.value = resChannel.data.value;
         voteMessage.value = resMsg.data.value;
@@ -82,11 +82,11 @@ async function openVoteConfigModal() {
 async function saveVoteConfig() {
     try {
         await Promise.all([
-            api.post("/api/setting/config", {
+            api.post("/v1/setting/config", {
                 id: 2,
                 value: voteChannel.value,
             }),
-            api.post("/api/setting/config", {
+            api.post("/v1/setting/config", {
                 id: 3,
                 value: voteMessage.value,
             }),

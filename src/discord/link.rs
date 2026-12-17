@@ -2,17 +2,11 @@ use crate::{
     audit::{self, Actor, AuditRecord, Category},
     coin::youtube::User,
     database::{self},
-    discord,
     error::ServerError,
-    youtube::FlowDelegateForDiscord,
+    webpage::auth::link::{start_discord_link, start_google_link},
 };
 use chrono::Utc;
-use google_youtube3::{
-    YouTube, hyper_rustls,
-    hyper_util::{self},
-    yup_oauth2,
-};
-use poise::{self, reply::CreateReply, serenity_prelude::CreateMessage};
+use poise::{self, reply::CreateReply};
 
 async fn check_exist(context: super::Context<'_>) -> Result<bool, ServerError> {
     let mut connection = database::get_connection()?;
@@ -38,101 +32,47 @@ pub async fn link(ctx: super::Context<'_>) -> Result<(), ServerError> {
         return Ok(());
     }
 
-    ctx.reply("現在開始連結 Discord 帳號至 YouTube 頻道。請依照私訊說明操作。")
-        .await?;
-
-    // if the author hasn't completed OAuth2 yet
-    author.dm(ctx, CreateMessage::new().content("您正在執行的操作是授權我們存取您的 Google 帳號以讀取您帳號旗下的 YouTube 頻道，用於將您的 Discord 帳號與 YouTube 頻道建立內部資料庫連結。")).await?;
-
-    let auth =
-        yup_oauth2::DeviceFlowAuthenticator::builder(crate::config::CFG_YOUTUBE_TOKEN.clone())
-            .flow_delegate(Box::new(FlowDelegateForDiscord(discord::Receiver::UserId(
-                author.id.get(),
-            ))))
-            .build()
-            .await?;
-
-    let client = hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new())
-        .build(
-            hyper_rustls::HttpsConnectorBuilder::new()
-                .with_native_roots()?
-                .https_only()
-                .enable_all_versions()
-                .build(),
-        );
-    let api = YouTube::new(client, auth);
-    // necessary to trigger auth flow
-    let yt_ch_list = api
-        .channels()
-        .list(&vec!["id".into()])
-        .mine(true)
-        .doit()
-        .await?;
-
-    let channel = match yt_ch_list.1.items {
-        Some(c) => match c[0].id.clone() {
-            Some(id) => id,
-            None => {
-                ctx.send(
-                    CreateReply::default()
-                    .content("找不到您帳號中的 YouTube 頻道。\n請先於 YouTube 建立頻道，或更換其他 Google 帳號再試一次。")
-                    .ephemeral(true)
-                ).await?;
-                return Ok(());
-            }
-        },
-        None => {
-            ctx.send(
-                CreateReply::default()
-                .content("找不到您帳號中的 YouTube 頻道。\n請先於 YouTube 建立頻道，或更換其他 Google 帳號再試一次。")
-                .ephemeral(true)
-            ).await?;
-            return Ok(());
+    // Each authorize URL carries its own one-time link intent (10 minutes).
+    let discord_url = match start_discord_link(author.id.get()) {
+        Ok(url) => Some(url),
+        Err(err) => {
+            log::error!("Discord /link: Discord authorize URL unavailable: {err}");
+            None
+        }
+    };
+    let google_url = match start_google_link(author.id.get()) {
+        Ok(url) => Some(url),
+        Err(err) => {
+            log::error!("Discord /link: Google authorize URL unavailable: {err}");
+            None
         }
     };
 
-    let mut no_channel_found = false;
-
-    // Here should be the database connection to store the channel id
-    let _ = {
-        let mut connection = database::get_connection()?;
-        let transaction = connection.transaction()?;
-
-        let _ = match User::by_youtube(channel, &transaction) {
-            Ok(Some(mut r)) => {
-                let before = r.clone();
-                r.discord = Some(author.id.get());
-                r.updated_at = Utc::now();
-                r.update(&transaction)?;
-                transaction.commit()?;
-
-                audit::record(
-                    AuditRecord::new(Category::User, Actor::discord(author.id.get()), "user.link")
-                        .target("user", r.id)
-                        .before(&before)
-                        .after(&r)
-                        .source("discord:/link"),
-                );
-            }
-            Ok(None) => no_channel_found = true,
-            Err(_) => return Err(String::from("Database error.").into()),
-        };
-    };
-
-    if no_channel_found {
+    if discord_url.is_none() && google_url.is_none() {
         ctx.send(
             CreateReply::default()
-            .content("您的 YouTube 頻道不存在於資料庫，請先在直播聊天室留言以建立您的 YouTube 頻道記錄。")
-            .ephemeral(true)
-        ).await?;
+                .content("連結功能尚未設定，請稍後再試或聯絡管理員。")
+                .ephemeral(true),
+        )
+        .await?;
         return Ok(());
     }
 
-    author
-        .dm(
-            ctx,
-            CreateMessage::new().content("您已成功連結您的帳號至 YouTube 頻道。"),
-        )
+    let mut message = String::from("請透過以下任一方式，將您的 Discord 帳號連結至 YouTube 頻道：");
+
+    if let Some(url) = discord_url {
+        message.push_str(&format!(
+            "\n\n- [透過 Discord 連結 YouTube]({url})\n  請先在 Discord 使用者設定 → 連結 頁面綁定您的 YouTube 帳號，再點擊上方連結完成授權。"
+        ));
+    }
+
+    if let Some(url) = google_url {
+        message.push_str(&format!(
+            "\n\n- [透過 Google 授權]({url})\n  登入您的 Google 帳號並同意授權後，即可完成連結。"
+        ));
+    }
+
+    ctx.send(CreateReply::default().content(message).ephemeral(true))
         .await?;
     Ok(())
 }

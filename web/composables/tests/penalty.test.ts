@@ -82,14 +82,14 @@ describe("formatDetailHtml", () => {
     });
 
     it("rewrites relative image srcs to absolute urls", () => {
-        expect(formatDetailHtml('<img src="/api/image/abc">')).toBe(
-            `<img src="${base}/api/image/abc" loading="lazy" decoding="async">`,
+        expect(formatDetailHtml('<img src="/v1/image/abc">')).toBe(
+            `<img src="${base}/v1/image/abc" loading="lazy" decoding="async">`,
         );
     });
 
     it("preserves the quote style of the original src", () => {
-        expect(formatDetailHtml("<img src='/api/image/abc'>")).toBe(
-            `<img src='${base}/api/image/abc' loading="lazy" decoding="async">`,
+        expect(formatDetailHtml("<img src='/v1/image/abc'>")).toBe(
+            `<img src='${base}/v1/image/abc' loading="lazy" decoding="async">`,
         );
     });
 
@@ -102,34 +102,34 @@ describe("formatDetailHtml", () => {
     it("does not duplicate loading or decoding attributes", () => {
         expect(
             formatDetailHtml(
-                '<img src="/api/image/abc" loading="eager" decoding="sync">',
+                '<img src="/v1/image/abc" loading="eager" decoding="sync">',
             ),
         ).toBe(
-            `<img src="${base}/api/image/abc" loading="eager" decoding="sync">`,
+            `<img src="${base}/v1/image/abc" loading="eager" decoding="sync">`,
         );
     });
 
     it("keeps self-closing image tags valid", () => {
-        expect(formatDetailHtml('<img src="/api/image/abc"/>')).toBe(
-            `<img src="${base}/api/image/abc" loading="lazy" decoding="async" />`,
+        expect(formatDetailHtml('<img src="/v1/image/abc"/>')).toBe(
+            `<img src="${base}/v1/image/abc" loading="lazy" decoding="async" />`,
         );
     });
 
     it("does not truncate a tag when a quoted attribute contains >", () => {
         expect(
-            formatDetailHtml('<img src="/api/image/abc" alt="血量 > 50">'),
+            formatDetailHtml('<img src="/v1/image/abc" alt="血量 > 50">'),
         ).toBe(
-            `<img src="${base}/api/image/abc" alt="血量 > 50" loading="lazy" decoding="async">`,
+            `<img src="${base}/v1/image/abc" alt="血量 > 50" loading="lazy" decoding="async">`,
         );
     });
 
     it("does not treat data-loading as the loading attribute", () => {
         expect(
             formatDetailHtml(
-                '<img src="/api/image/abc" data-loading="partial">',
+                '<img src="/v1/image/abc" data-loading="partial">',
             ),
         ).toBe(
-            `<img src="${base}/api/image/abc" data-loading="partial" loading="lazy" decoding="async">`,
+            `<img src="${base}/v1/image/abc" data-loading="partial" loading="lazy" decoding="async">`,
         );
     });
 });
@@ -147,7 +147,7 @@ describe("fetchPenaltyPage", () => {
 
         const page = await fetchPenaltyPage(2, 2);
 
-        expect(get).toHaveBeenCalledWith("/api/penalty/list", {
+        expect(get).toHaveBeenCalledWith("/v1/penalty/list", {
             params: { limit: 2, offset: 2 },
         });
         expect(page.items).toHaveLength(2);
@@ -159,7 +159,7 @@ describe("fetchPenaltyPage", () => {
 
         const page = await fetchPenaltyPage(5);
 
-        expect(get).toHaveBeenCalledWith("/api/penalty/list", {
+        expect(get).toHaveBeenCalledWith("/v1/penalty/list", {
             params: { limit: PENALTY_PAGE_SIZE, offset: 5 },
         });
         expect(page.total).toBeNull();
@@ -176,7 +176,7 @@ describe("fetchPenaltyDetail", () => {
 
         const detail = await fetchPenaltyDetail(7);
 
-        expect(get).toHaveBeenCalledWith("/api/penalty/detail/7");
+        expect(get).toHaveBeenCalledWith("/v1/penalty/detail/7");
         expect(detail.id).toBe(7);
     });
 });
@@ -198,10 +198,10 @@ describe("loadAllPenalties", () => {
         const pages: PenItem[][] = [];
         const all = await loadAllPenalties((items) => pages.push(items));
 
-        expect(get).toHaveBeenNthCalledWith(1, "/api/penalty/list", {
+        expect(get).toHaveBeenNthCalledWith(1, "/v1/penalty/list", {
             params: { limit: PENALTY_PAGE_SIZE, offset: 0 },
         });
-        expect(get).toHaveBeenNthCalledWith(2, "/api/penalty/list", {
+        expect(get).toHaveBeenNthCalledWith(2, "/v1/penalty/list", {
             params: { limit: PENALTY_PAGE_SIZE, offset: 2 },
         });
         expect(all.map((item) => item.id)).toEqual([1, 2, 3]);
@@ -235,10 +235,10 @@ describe("loadAllPenalties", () => {
         const all = await loadAllPenalties(() => {}, 2);
 
         expect(all.map((item) => item.id)).toEqual([1, 2, 3]);
-        expect(get).toHaveBeenNthCalledWith(1, "/api/penalty/list", {
+        expect(get).toHaveBeenNthCalledWith(1, "/v1/penalty/list", {
             params: { limit: 2, offset: 0 },
         });
-        expect(get).toHaveBeenNthCalledWith(2, "/api/penalty/list", {
+        expect(get).toHaveBeenNthCalledWith(2, "/v1/penalty/list", {
             params: { limit: 2, offset: 2 },
         });
         expect(get).toHaveBeenCalledTimes(2);

@@ -12,7 +12,7 @@ pub struct Query {
     pub offset: Option<u64>,
 }
 
-#[get("/api/penalty/list")]
+#[get("/v1/penalty/list")]
 pub async fn handler(query: web::Query<Query>) -> Result<impl Responder, ServerError> {
     let limit = query.limit.map(|limit| limit.clamp(1, MAX_PAGE_SIZE));
     let offset = query.offset.unwrap_or(0);

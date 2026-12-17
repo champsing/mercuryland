@@ -11,7 +11,7 @@ async function downloadDatabase() {
 
     try {
         isVodDownloading.value = true;
-        const response = await api.get<Blob>(`/api/setting/backup`, {
+        const response = await api.get<Blob>(`/v1/setting/backup`, {
             responseType: "blob",
         });
 

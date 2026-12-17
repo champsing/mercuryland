@@ -13,26 +13,31 @@ use google_youtube3::{
     common::Connector,
     hyper_rustls, hyper_util,
     yup_oauth2::{
-        self,
-        authenticator_delegate::{DeviceAuthResponse, DeviceFlowDelegate},
+        authenticator::AuthorizedUserAuthenticator, authorized_user::AuthorizedUserSecret,
     },
 };
 use regex::Regex;
 use serde::Serialize;
 use serenity::all::CreateMessage;
-use std::{fs::OpenOptions, future::Future, pin::Pin, sync::OnceLock, time::Duration};
-use time::{UtcOffset, format_description};
+use std::{
+    fs,
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 use video as h;
 
-pub struct FlowDelegateForDiscord(pub discord::Receiver);
-impl DeviceFlowDelegate for FlowDelegateForDiscord {
-    fn present_user_code<'a>(
-        &'a self,
-        device_auth_resp: &'a DeviceAuthResponse,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send + 'a>> {
-        Box::pin(present_user_code(device_auth_resp, self.0))
-    }
-}
+/// Where the listener reads its OAuth credentials from; the file is written
+/// by the listener authorization flow in `src/webpage/auth/google.rs`.
+const LISTENER_SECRET_PATH: &str = "data/youtube.secret";
+
+/// Whether the first admin has already been notified that the listener lacks
+/// valid credentials. `main.rs` restarts this task every 60 seconds, so the
+/// flag keeps the direct message from turning into spam while the listener
+/// waits for authorization.
+static UNAUTHORIZED_NOTICE_SENT: AtomicBool = AtomicBool::new(false);
 
 /// The authenticated YouTube API client, shared with the web task for
 /// channel-profile lookups in the audit viewer.
@@ -82,70 +87,63 @@ fn fetch_youtube_channel_id() -> Result<String, ServerError> {
     Ok(id)
 }
 
-pub async fn present_user_code(device_auth_resp: &DeviceAuthResponse, recv: discord::Receiver) {
-    let printable_time = match UtcOffset::current_local_offset() {
-        Ok(offset) => device_auth_resp.expires_at.to_offset(offset),
-        Err(_) => device_auth_resp.expires_at, // Fallback to printing in UTC
-    };
+/// Direct-message the first admin once per process, asking them to
+/// re-authorize the listener from the settings page.
+async fn notify_listener_unauthorized() {
+    if UNAUTHORIZED_NOTICE_SENT.swap(true, Ordering::SeqCst) {
+        return; // already notified in this process
+    }
 
-    let format = format_description::parse(
-        "[year]-[month]-[day] [hour]:[minute]:[second] UTC[offset_hour \
-              sign:mandatory]",
+    let receiver = discord::Receiver::UserId(CONFIG.discord.admin[0]);
+    let message = CreateMessage::new().content(
+        "YouTube 監聽器尚未完成授權（找不到可用的 YouTube 授權檔案）。請到水星樂園的設定頁按下「授權 YouTube 監聽器」重新授權。",
     );
+    let notice = receiver.message(message);
+    match tokio::time::timeout(Duration::from_secs(30), notice).await {
+        Ok(Ok(_)) => (),
+        Ok(Err(err)) => log::error!("Failed to notify the admin about the listener: {err}"),
+        Err(_) => log::error!("Timed out notifying the admin about the listener"),
+    }
+}
 
-    let formatted_time = match format {
-        Ok(format) => printable_time.format(&format),
-        Err(_) => Ok(printable_time.to_string()),
+/// Read the listener's OAuth credentials written by the web listener
+/// authorization flow.
+///
+/// The file holds an `AuthorizedUserSecret` JSON document (client id/secret
+/// plus an offline refresh token). A missing or unreadable file — for example
+/// a leftover token store from the removed Device Flow — fails the task so
+/// `main.rs` retries after 60 seconds, once the admin has re-authorized.
+async fn read_listener_secret() -> Result<AuthorizedUserSecret, ServerError> {
+    let contents = match fs::read_to_string(LISTENER_SECRET_PATH) {
+        Ok(contents) => contents,
+        Err(err) => {
+            log::error!("Cannot read {LISTENER_SECRET_PATH}: {err}");
+            notify_listener_unauthorized().await;
+            return Err(ServerError::Internal(
+                "YouTube listener has no stored credentials".into(),
+            ));
+        }
     };
 
-    match recv
-        .message(CreateMessage::new().content(&format!(
-            "請在 {} 輸入以下代碼以授予本應用程式權限：",
-            device_auth_resp.verification_uri
-        )))
-        .await
-    {
-        Err(err) => log::error!("{}", err),
-        _ => (),
-    }
-
-    match recv
-        .message(CreateMessage::new().content(&format!("> {}", device_auth_resp.user_code)))
-        .await
-    {
-        Err(err) => log::error!("{}", err),
-        _ => (),
-    }
-
-    match recv
-        .message(CreateMessage::new().content(&format!(
-            "除非您已完成驗證或拒絕授權本應用程式，否則請勿關閉驗證視窗。\n驗證碼將在 {} 後失效。",
-            formatted_time.unwrap()
-        )))
-        .await
-    {
-        Err(err) => log::error!("{}", err),
-        _ => (),
+    let secret: Result<AuthorizedUserSecret, serde_json::Error> = serde_json::from_str(&contents);
+    match secret {
+        Ok(secret) => Ok(secret),
+        Err(err) => {
+            log::error!("{LISTENER_SECRET_PATH} is not a valid authorized-user secret: {err}");
+            notify_listener_unauthorized().await;
+            Err(ServerError::Internal(
+                "YouTube listener credentials are invalid".into(),
+            ))
+        }
     }
 }
 
 pub async fn run() -> Result<(), ServerError> {
-    if OpenOptions::new()
-        .read(true)
-        .open("data/youtube.secret")
-        .is_err()
-    {
-        discord::Receiver::UserId(CONFIG.discord.admin[0]).message(CreateMessage::new().content(&format!("您正在執行的操作是授權我們存取您的 Google 帳號以讀取您帳號旗下的 YouTube 頻道，用於讀取惡靈直播聊天室的訊息。"))).await?;
-    }
+    let secret = read_listener_secret().await?;
 
-    let auth =
-        yup_oauth2::DeviceFlowAuthenticator::builder(crate::config::CFG_YOUTUBE_TOKEN.clone())
-            .persist_tokens_to_disk("data/youtube.secret")
-            .flow_delegate(Box::new(FlowDelegateForDiscord(discord::Receiver::UserId(
-                CONFIG.discord.admin[0],
-            ))))
-            .build()
-            .await?;
+    // AuthorizedUserAuthenticator only exchanges the stored refresh token for
+    // access tokens; no interactive flow is ever started here.
+    let auth = AuthorizedUserAuthenticator::builder(secret).build().await?;
 
     let client = hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new())
         .build(
@@ -156,15 +154,15 @@ pub async fn run() -> Result<(), ServerError> {
                 .build(),
         );
     let api = YouTube::new(client, auth);
-    // necessary to trigger auth flow
+    // verify the stored credential by issuing one request
     let _ = api
         .channels()
         .list(&vec!["snippet".into()])
         .mine(true)
         .doit()
         .await?;
-    // Publish the client only after authentication succeeds, so audit lookups
-    // never start a second device-flow prompt.
+    // Publish the client only after the credential check succeeds, so audit
+    // lookups never run against an unverified client.
     let _ = API.set(api.clone());
 
     println!("YouTube authentication complete");

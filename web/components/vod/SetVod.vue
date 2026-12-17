@@ -219,7 +219,7 @@ const saveVod = async () => {
     try {
         isSavingVod.value = true;
         editVodError.value = null;
-        await api.post(`/api/video/update`, payload);
+        await api.post(`/v1/video/update`, payload);
         editVodSuccess.value = "更新成功";
         emit("updated");
         setTimeout(() => {
@@ -255,7 +255,7 @@ const deleteVod = async () => {
     try {
         isDeletingVod.value = true;
         deleteVodError.value = null;
-        await api.post(`/api/video/delete`, {
+        await api.post(`/v1/video/delete`, {
             token,
             id: editVodForm.id,
         });

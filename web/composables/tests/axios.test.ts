@@ -14,37 +14,37 @@ beforeEach(() => {
 
 describe("axios request interceptor", () => {
     it("lets whitelisted list endpoints through without a token", () => {
-        const config = { url: "/api/penalty/list", headers: {} };
+        const config = { url: "/v1/penalty/list", headers: {} };
         const result = interceptor(config);
         expect(result.headers.Authorization).toBeUndefined();
     });
 
     it("lets whitelisted detail endpoints through without a token", () => {
-        const config = { url: "/api/penalty/detail/123", headers: {} };
+        const config = { url: "/v1/penalty/detail/123", headers: {} };
         const result = interceptor(config);
         expect(result.headers.Authorization).toBeUndefined();
     });
 
     it("lets whitelisted login through without a token", () => {
-        const config = { url: "/api/auth/login", headers: {} };
+        const config = { url: "/v1/auth/login", headers: {} };
         const result = interceptor(config);
         expect(result.headers.Authorization).toBeUndefined();
     });
 
     it("does not whitelist the detail update sub-path", async () => {
-        const config = { url: "/api/penalty/detail/123/update", headers: {} };
+        const config = { url: "/v1/penalty/detail/123/update", headers: {} };
         await expect(interceptor(config)).rejects.toThrow();
     });
 
     it("adds a Bearer token for protected endpoints", () => {
         localStorage.setItem("token", "abc123");
-        const config = { url: "/api/penalty/insert", headers: {} };
+        const config = { url: "/v1/penalty/insert", headers: {} };
         const result = interceptor(config);
         expect(result.headers.Authorization).toBe("Bearer abc123");
     });
 
     it("rejects protected endpoints when no token is present", async () => {
-        const config = { url: "/api/penalty/insert", headers: {} };
+        const config = { url: "/v1/penalty/insert", headers: {} };
         await expect(interceptor(config)).rejects.toThrow();
     });
 

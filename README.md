@@ -16,9 +16,9 @@
 
 後端是一個 **Rust** 二進位檔（edition 2024），在 tokio 執行環境中並行運行三個任務：
 
-1. **Web API**：actix-web，監聽 `0.0.0.0:8080`，提供 25 條已註冊的 `/api` 路由。
+1. **Web API**：actix-web，監聽 `0.0.0.0:8080`，提供 31 條已註冊的 `/v1` 路由。
 2. **Discord 機器人**：poise / serenity，提供 10 個頂層斜線指令（含子指令共 20 個）。
-3. **YouTube 監聽器**：每 60 秒檢查直播狀態，透過 YouTube Data API v3 讀取聊天室並即時計幣。
+3. **YouTube 監聽器**：每 60 秒檢查直播狀態，透過 YouTube Data API v3 讀取聊天室並即時計幣。授權方式為 Google OAuth2 授權碼流程 + 離線 refresh token（`data/youtube.secret`），由管理員在設定頁完成授權。
 
 前端是 **Vue 3 + TypeScript** 製作的暗色系 SPA，使用 Vite 7、vue-router 4、Vuestic UI 與 Tailwind CSS。頁面涵蓋歡迎頁、水星伺服器、直播隨選、直播懲罰、幸運轉盤、水星排行、管理設定、聯絡我們與法務頁面。
 
@@ -74,7 +74,7 @@
 |  webpage::run |  |  discord::run  |  |    youtube::run     |
 |  actix-web 4  |  | poise/serenity |  | YouTube Data API v3 |
 |  HTTP :8080   |  |  10 個頂層指令  |  | 直播聊天室監聽 (60s)  |
-|  25 條 API    |  |  20 個含子指令  |  | 水星幣即時計幣       |
+|  30 條 API    |  |  20 個含子指令  |  | 水星幣即時計幣       |
 +---------------+  +----------------+  +---------------------+
 ```
 
@@ -112,7 +112,7 @@
 | Web      | actix-web 4.9（actix-cors、actix-files、actix-multipart）                   |
 | 資料庫   | rusqlite 0.32（bundled SQLite）、r2d2 + r2d2_sqlite、sea-query 0.32         |
 | Discord  | poise 0.6.1、serenity 0.12.4                                                |
-| YouTube  | google-youtube3 6.0、yup_oauth2（Device Flow）、reqwest                     |
+| YouTube  | google-youtube3 6.0、yup_oauth2（authorized user refresh token）、reqwest   |
 | 認證     | JWT（HMAC-SHA256）、hmac、sha2                                              |
 | 執行環境 | tokio 1.44（multi-thread）                                                  |
 | 其他     | chrono、uuid（v4/v5/v7）、regex、once_cell、itertools、tempfile、env_logger |
@@ -152,7 +152,7 @@
 - 以日期區間與 TAG 篩選；TAG 可切換「符合一項／符合全部」。
 - 卡片／表格兩種檢視（偏好記在 `localStorage`）；可依日期或名稱排序。
 - 每筆 VOD 可開啟對應的 YouTube 直播連結；管理員可新增、編輯、刪除。
-- 新增時可輸入 YouTube 影片 ID，由 `/api/video/metadata` 抓取標題、日期與時長。
+- 新增時可輸入 YouTube 影片 ID，由 `/v1/video/metadata` 抓取標題、日期與時長。
 - 底部「剩餘時間」摘要與「計算明細」以 `schedule.json` 與目前篩選的 VOD 資料計算計畫、直播、懲罰與課金時數。
 
 ### 直播懲罰（Penalty）
@@ -178,14 +178,14 @@
 - 詳細內容以 HTML 儲存，支援圖片上傳與嵌入內容；編輯器包含圖片、Steam、YouTube 與自訂語法工具。
 - 歷史紀錄以 JSON 陣列保存，詳情頁以時間軸呈現。
 - 每次刪除都會把後續懲罰重新壓縮成連續 id，因此 id 會位移；前端不應跨變更快取 id，刪除或更新後必須重新載入清單（清單載入失敗而過期時，管理員的編輯按鈕會停用）。
-- `GET /api/penalty/list` 以 `?limit=&offset=` 分頁並回傳 `X-Total-Count`；每筆資料都含完整 `detail` 與 `history`，前端以每頁 500 筆在背景載入全部。
+- `GET /v1/penalty/list` 以 `?limit=&offset=` 分頁並回傳 `X-Total-Count`；每筆資料都含完整 `detail` 與 `history`，前端以每頁 500 筆在背景載入全部。
 
 ### 幸運轉盤（Wheel）
 
 - 以文字框輸入選項，格式為 `名稱x權重`（例如 `喝水x3`）；未指定權重時視為 1。
 - 轉盤使用加權隨機抽出結果；可鎖定左側待抽區、切換是否清除右側結果。
 - 需要管理員登入才能將結果廣播到 Discord。
-- `POST /api/wheel/submit` 會依日期（UTC+8）建立懲罰資料，並將結果送到 `ChannelPenalty` 設定的頻道。
+- `POST /v1/wheel/submit` 會依日期（UTC+8）建立懲罰資料，並將結果送到 `ChannelPenalty` 設定的頻道。
 - 轉盤狀態保存在瀏覽器端，伺服器不保存輪盤設定。
 
 ### 水星幣（Mercury Coin）
@@ -223,97 +223,111 @@
 
 ## 前端頁面
 
-| 路由              | 頁面        | 說明                                                 |
-| ----------------- | ----------- | ---------------------------------------------------- |
-| `/`               | Welcome     | 五張投影片的歡迎頁                                   |
-| `/server`         | Server      | 加入伺服／法規與資料／地圖檔                         |
-| `/vod`            | VOD         | 直播隨選、TAG 篩選與時數計算                         |
-| `/penalty`        | Penalty     | 列表／統計／圖例                                     |
-| `/contact`        | Contact     | 聯絡我們                                             |
-| `/wheel`          | Wheel       | 加權幸運轉盤                                         |
-| `/tos`            | ToS         | 服務條款                                             |
-| `/privacy`        | Privacy     | 隱私權政策                                           |
-| `/leaderboard`    | Leaderboard | 水星幣排行與前三名頒獎台                             |
-| `/settings`       | Setting     | 管理員設定（導覽列僅在登入後顯示）                   |
-| `/settings/audit` | Audit       | 稽核紀錄頁，管理員，從設定頁的按鈕進入，不在主導覽列 |
-| 其他路徑          | NotFound    | `/:pathMatch(.*)*` 的 404 頁面                       |
+| 路由              | 頁面        | 說明                                                                         |
+| ----------------- | ----------- | ---------------------------------------------------------------------------- |
+| `/`               | Welcome     | 五張投影片的歡迎頁                                                           |
+| `/server`         | Server      | 加入伺服／法規與資料／地圖檔                                                 |
+| `/vod`            | VOD         | 直播隨選、TAG 篩選與時數計算                                                 |
+| `/penalty`        | Penalty     | 列表／統計／圖例                                                             |
+| `/contact`        | Contact     | 聯絡我們                                                                     |
+| `/wheel`          | Wheel       | 加權幸運轉盤                                                                 |
+| `/tos`            | ToS         | 服務條款                                                                     |
+| `/privacy`        | Privacy     | 隱私權政策                                                                   |
+| `/leaderboard`    | Leaderboard | 水星幣排行與前三名頒獎台                                                     |
+| `/link`           | LinkPage    | 連結 YouTube 頻道：選擇 Discord `connections` 或 Google OAuth 授權（需登入） |
+| `/link/result`    | LinkResult  | OAuth 連結結果頁（成功顯示頻道 ID，失敗顯示對應訊息）                        |
+| `/settings`       | Setting     | 管理員設定（導覽列僅在登入後顯示）                                           |
+| `/settings/audit` | Audit       | 稽核紀錄頁，管理員，從設定頁的按鈕進入，不在主導覽列                         |
+| 其他路徑          | NotFound    | `/:pathMatch(.*)*` 的 404 頁面                                               |
 
-> 路由定義在 `web/router.ts`，共 11 個頁面路由，另有 `/setting` → `/settings` 的重新導向與 1 個 catch-all。
+> 路由定義在 `web/router.ts`，共 14 個頁面路由，另有 `/setting` → `/settings` 的重新導向與 1 個 catch-all。
 
 ---
 
 ## API 文件
 
-所有路由以 `/api` 開頭，由 actix-web 提供，只接受 GET 與 POST。CORS 允許以下來源：
+所有路由以 `/v1` 開頭，由 actix-web 提供，只接受 GET 與 POST。CORS 允許以下來源：
 
 - `http://localhost:5173`
 - `https://mercuryland.pp.ua`
 - `https://www.mercuryland.pp.ua`
 
-管理員路由需要驗證 JWT。驗證方式依 handler 而異：`/api/setting/*` 使用 `Authorization: Bearer <token>`；VOD、懲罰、轉盤與圖片上傳則讀取請求 body／multipart 中的 `token` 欄位。前端 axios 攔截器會在非白名單請求自動加上 Bearer；白名單包含 penalty list、penalty detail、video list、leaderboard、auth login、auth logout 與 ping。
+管理員路由需要驗證 JWT，且 token 必須帶有 `admin: true` claim（例如 `admin: false` 的普通使用者 token 會被拒絕）。驗證方式依 handler 而異：`/v1/setting/*`、`/v1/audit/*` 使用 `Authorization: Bearer <token>`；VOD、懲罰、轉盤與圖片上傳則讀取請求 body／multipart 中的 `token` 欄位。前端 axios 攔截器會在非白名單請求自動加上 Bearer；白名單包含 penalty list、penalty detail、video list、leaderboard、auth login、auth logout 與 ping。
 
 ### 認證
 
-| 方法 | 路徑               | 說明                              | 權限 |
-| ---- | ------------------ | --------------------------------- | ---- |
-| GET  | `/api/ping`        | 健康檢查                          | 公開 |
-| POST | `/api/auth/login`  | 以 Discord `/auth` 驗證碼換取 JWT | 公開 |
-| POST | `/api/auth/tick`   | JWT 續期（新的 1 小時有效期）     | 公開 |
-| POST | `/api/auth/logout` | 撤銷 JWT（記憶體內登出）          | 公開 |
+| 方法 | 路徑                        | 說明                                                                                                    | 權限 |
+| ---- | --------------------------- | ------------------------------------------------------------------------------------------------------- | ---- |
+| GET  | `/v1/ping`                  | 健康檢查                                                                                                | 公開 |
+| GET  | `/v1/auth/discord/start`    | 產生一次性 state 並導向 Discord OAuth2 授權頁                                                           | 公開 |
+| GET  | `/v1/auth/discord/callback` | 以授權碼換取 Discord 身分：state 對應登入流程時簽發 JWT 並導回前端；對應連結流程時改為綁定 YouTube 頻道 | 公開 |
+| POST | `/v1/auth/login`            | 以 Discord `/auth` 驗證碼換取 JWT（舊版備用流程）                                                       | 公開 |
+| POST | `/v1/auth/tick`             | JWT 續期（新的 1 小時有效期，重新計算 `admin` claim）                                                   | 公開 |
+| POST | `/v1/auth/logout`           | 撤銷 JWT（記憶體內登出）                                                                                | 公開 |
+
+### 頻道連結
+
+| 方法 | 路徑                             | 說明                                                                                                                                                                           | 權限       |
+| ---- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
+| POST | `/v1/link/start`                 | 依 body 的 `provider`（`discord` 或 `google`）建立一次性 link intent，回傳 `{"url": ...}` 授權網址                                                                             | 登入使用者 |
+| POST | `/v1/auth/google/listener/start` | 建立一次性 listener state，回傳 `{"url": ...}` Google 授權網址（`access_type=offline`），供監聽器取得離線 refresh token                                                        | 管理員     |
+| GET  | `/v1/auth/google/callback`       | Google OAuth2 回呼：state 對應 link intent 時綁定該 Google 帳號旗下的 YouTube 頻道；對應 listener state 時將 refresh token 寫入 `data/youtube.secret`；302 導回 `/link/result` | 公開       |
+
+> 兩條連結路徑（Discord `connections` scope 與 Google `youtube.readonly` scope）最後都走同一個綁定服務，成功或失敗都會導向前端 `/link/result` 頁面。監聽器授權也共用同一個 Google callback，成功時導向 `?status=ok&listener=1`。
 
 ### 轉盤
 
-| 方法 | 路徑                | 說明                                      | 權限   |
-| ---- | ------------------- | ----------------------------------------- | ------ |
-| POST | `/api/wheel/submit` | 建立懲罰並廣播至 Discord（token 在 body） | 管理員 |
+| 方法 | 路徑               | 說明                                      | 權限   |
+| ---- | ------------------ | ----------------------------------------- | ------ |
+| POST | `/v1/wheel/submit` | 建立懲罰並廣播至 Discord（token 在 body） | 管理員 |
 
 ### VOD
 
-| 方法 | 路徑                     | 說明                            | 權限   |
-| ---- | ------------------------ | ------------------------------- | ------ |
-| GET  | `/api/video/list`        | 列出全部 VOD                    | 公開   |
-| POST | `/api/video/upload-json` | 以 multipart 上傳 JSON 批次匯入 | 管理員 |
-| POST | `/api/video/insert`      | 新增單筆 VOD                    | 管理員 |
-| POST | `/api/video/delete`      | 刪除 VOD                        | 管理員 |
-| POST | `/api/video/update`      | 更新 VOD                        | 管理員 |
-| POST | `/api/video/metadata`    | 依 YouTube 影片 ID 抓取後設資料 | 公開   |
+| 方法 | 路徑                    | 說明                            | 權限   |
+| ---- | ----------------------- | ------------------------------- | ------ |
+| GET  | `/v1/video/list`        | 列出全部 VOD                    | 公開   |
+| POST | `/v1/video/upload-json` | 以 multipart 上傳 JSON 批次匯入 | 管理員 |
+| POST | `/v1/video/insert`      | 新增單筆 VOD                    | 管理員 |
+| POST | `/v1/video/delete`      | 刪除 VOD                        | 管理員 |
+| POST | `/v1/video/update`      | 更新 VOD                        | 管理員 |
+| POST | `/v1/video/metadata`    | 依 YouTube 影片 ID 抓取後設資料 | 公開   |
 
 ### 懲罰
 
-| 方法 | 路徑                          | 說明                                                | 權限   |
-| ---- | ----------------------------- | --------------------------------------------------- | ------ |
-| GET  | `/api/penalty/list`           | 懲罰列表（`?limit=&offset=`，回傳 `X-Total-Count`） | 公開   |
-| GET  | `/api/penalty/detail/{id}`    | 單筆懲罰詳情                                        | 公開   |
-| POST | `/api/penalty/insert`         | 新增懲罰                                            | 管理員 |
-| POST | `/api/penalty/delete`         | 刪除懲罰                                            | 管理員 |
-| POST | `/api/penalty/update`         | 更新懲罰                                            | 管理員 |
-| POST | `/api/penalty/detail/update`  | 更新懲罰 HTML 詳情                                  | 管理員 |
-| POST | `/api/penalty/history/update` | 更新懲罰歷史紀錄                                    | 管理員 |
+| 方法 | 路徑                         | 說明                                                | 權限   |
+| ---- | ---------------------------- | --------------------------------------------------- | ------ |
+| GET  | `/v1/penalty/list`           | 懲罰列表（`?limit=&offset=`，回傳 `X-Total-Count`） | 公開   |
+| GET  | `/v1/penalty/detail/{id}`    | 單筆懲罰詳情                                        | 公開   |
+| POST | `/v1/penalty/insert`         | 新增懲罰                                            | 管理員 |
+| POST | `/v1/penalty/delete`         | 刪除懲罰                                            | 管理員 |
+| POST | `/v1/penalty/update`         | 更新懲罰                                            | 管理員 |
+| POST | `/v1/penalty/detail/update`  | 更新懲罰 HTML 詳情                                  | 管理員 |
+| POST | `/v1/penalty/history/update` | 更新懲罰歷史紀錄                                    | 管理員 |
 
 ### 排行榜與設定
 
-| 方法 | 路徑                  | 說明                      | 權限   |
-| ---- | --------------------- | ------------------------- | ------ |
-| GET  | `/api/leaderboard`    | 水星幣排行榜              | 公開   |
-| GET  | `/api/setting/backup` | 下載 SQLite 備份          | 管理員 |
-| GET  | `/api/setting/config` | 讀取設定（需 `?id=0..4`） | 管理員 |
-| POST | `/api/setting/config` | 更新設定                  | 管理員 |
+| 方法 | 路徑                 | 說明                      | 權限   |
+| ---- | -------------------- | ------------------------- | ------ |
+| GET  | `/v1/leaderboard`    | 水星幣排行榜              | 公開   |
+| GET  | `/v1/setting/backup` | 下載 SQLite 備份          | 管理員 |
+| GET  | `/v1/setting/config` | 讀取設定（需 `?id=0..4`） | 管理員 |
+| POST | `/v1/setting/config` | 更新設定                  | 管理員 |
 
 ### 圖片
 
-| 方法 | 路徑                    | 說明                   | 權限   |
-| ---- | ----------------------- | ---------------------- | ------ |
-| POST | `/api/image/upload`     | 以 multipart 上傳圖片  | 管理員 |
-| GET  | `/api/image/get/{name}` | 依 UUIDv5 名稱取得圖片 | 公開   |
+| 方法 | 路徑                   | 說明                   | 權限   |
+| ---- | ---------------------- | ---------------------- | ------ |
+| POST | `/v1/image/upload`     | 以 multipart 上傳圖片  | 管理員 |
+| GET  | `/v1/image/get/{name}` | 依 UUIDv5 名稱取得圖片 | 公開   |
 
 ### 稽核
 
-| 方法 | 路徑                | 說明                                                                                                                                                             | 權限   |
-| ---- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| GET  | `/api/audit/list`   | 稽核日誌列表（`?from=&to=&category=&actor=&action=&limit=&offset=`；`from`／`to` 為含端點的 `YYYY-MM-DD`，最長 366 天；相容舊版 `?date=`；回傳 `X-Total-Count`） | 管理員 |
-| GET  | `/api/audit/actors` | 依 Discord／YouTube ID 查詢頭像與名稱（`?ids=`／`?youtube=` 逗號分隔，各上限 100 個）                                                                            | 管理員 |
+| 方法 | 路徑               | 說明                                                                                                                                                             | 權限   |
+| ---- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| GET  | `/v1/audit/list`   | 稽核日誌列表（`?from=&to=&category=&actor=&action=&limit=&offset=`；`from`／`to` 為含端點的 `YYYY-MM-DD`，最長 366 天；相容舊版 `?date=`；回傳 `X-Total-Count`） | 管理員 |
+| GET  | `/v1/audit/actors` | 依 Discord／YouTube ID 查詢頭像與名稱（`?ids=`／`?youtube=` 逗號分隔，各上限 100 個）                                                                            | 管理員 |
 
-> 已註冊路由共 **26 條**。管理員判定方式：後端解碼 JWT 取得 Discord 使用者 ID，與 `data/config.json` 的 `discord.admin` 清單比對。
+> 已註冊路由共 **31 條**。管理員判定方式：管理員 API 只接受 JWT 中 `admin: true` 的 claim；此 claim 於登入時依 `data/config.json` 的 `discord.admin` 清單計算，並在每次 `/v1/auth/tick` 續期時重新計算。
 
 ---
 
@@ -321,24 +335,24 @@
 
 機器人以 poise / serenity 實作，使用全域斜線指令，指令描述與回應皆為繁體中文。共有 10 個頂層指令、20 個含子指令。
 
-| 指令                 | 說明                                                            |
-| -------------------- | --------------------------------------------------------------- |
-| `/auth`              | （管理）產生 8 碼英數驗證碼，30 分鐘內有效、單次使用            |
-| `/coin`              | 查詢自己或指定 YouTube 頻道的水星幣餘額                         |
-| `/give`              | （管理）給予或扣除指定使用者的水星幣                            |
-| `/link`              | 連結 Discord 與 YouTube 頻道；同一 Discord 帳號僅能連結一個頻道 |
-| `/unlink`            | 解除 Discord 與 YouTube 頻道連結                                |
-| `/help`              | 顯示指令教學                                                    |
-| `/refund close`      | （管理）關閉退款討論串                                          |
-| `/refund reopen`     | （管理）重新開啟退款討論串                                      |
-| `/purchase booster`  | 購買懲罰加倍卡（等級 2–9 + 懲罰內容），公告於水星幣頻道         |
-| `/purchase overtime` | 購買加班台時數（小時 + 留言），每小時 1000 水星幣               |
-| `/vote nominate`     | 提名投票選項                                                    |
-| `/vote revoke`       | 撤回提名                                                        |
-| `/vote deadline`     | 設定投票截止時間                                                |
-| `/vote conclude`     | 結算投票結果                                                    |
-| `/vote clear`        | 清除投票資料                                                    |
-| `/anonymous create`  | **已停用**（匿名頻道功能不再載入 Discord bot）                  |
+| 指令                 | 說明                                                                                                                                                            |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/auth`              | （管理）產生 8 碼英數驗證碼（舊版登入備用，30 分鐘內有效、單次使用）                                                                                            |
+| `/coin`              | 查詢自己或指定 YouTube 頻道的水星幣餘額                                                                                                                         |
+| `/give`              | （管理）給予或扣除指定使用者的水星幣                                                                                                                            |
+| `/link`              | 連結 Discord 與 YouTube 頻道；未連結時以 ephemeral（僅自己可見）訊息回覆兩條 OAuth 授權連結（Discord `connections` 或 Google），不再使用 Device Flow 私訊驗證碼 |
+| `/unlink`            | 解除 Discord 與 YouTube 頻道連結                                                                                                                                |
+| `/help`              | 顯示指令教學                                                                                                                                                    |
+| `/refund close`      | （管理）關閉退款討論串                                                                                                                                          |
+| `/refund reopen`     | （管理）重新開啟退款討論串                                                                                                                                      |
+| `/purchase booster`  | 購買懲罰加倍卡（等級 2–9 + 懲罰內容），公告於水星幣頻道                                                                                                         |
+| `/purchase overtime` | 購買加班台時數（小時 + 留言），每小時 1000 水星幣                                                                                                               |
+| `/vote nominate`     | 提名投票選項                                                                                                                                                    |
+| `/vote revoke`       | 撤回提名                                                                                                                                                        |
+| `/vote deadline`     | 設定投票截止時間                                                                                                                                                |
+| `/vote conclude`     | 結算投票結果                                                                                                                                                    |
+| `/vote clear`        | 清除投票資料                                                                                                                                                    |
+| `/anonymous create`  | **已停用**（匿名頻道功能不再載入 Discord bot）                                                                                                                  |
 
 > `/link` 有 2 小時的使用冷卻。YouTube 聊天室也支援文字指令 `/purchase booster <等級> <內容>`，由監聽器直接處理。
 
@@ -407,7 +421,7 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 
 ### anonymous（匿名頻道，已停用）
 
-> **2026-11 起停用**：後端模組、Discord 指令與事件處理不再編譯，`GET /api/anonymous/list` 也不再註冊；設定頁保留灰色「已停用」卡片。資料表與以下欄位保留供歷史查詢。
+> **2026-11 起停用**：後端模組、Discord 指令與事件處理不再編譯，`GET /v1/anonymous/list` 也不再註冊；設定頁保留灰色「已停用」卡片。資料表與以下欄位保留供歷史查詢。
 
 | 欄位         | 型別     | 限制        | 說明                     |
 | ------------ | -------- | ----------- | ------------------------ |
@@ -461,17 +475,37 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 
 ## 身分驗證
 
-本專案使用輕量自訂認證，沒有第三方 OAuth：
+本專案使用 Discord OAuth2（Authorization Code Flow）登入：
 
-1. 管理員在 Discord 執行 `/auth`，機器人產生 **8 碼大寫英數驗證碼**（30 分鐘有效、單次使用）。
-2. 前端在登入視窗輸入驗證碼，並附上從 `api.ipify.org` 取得的客戶端 IP，呼叫 `POST /api/auth/login`。
-3. 後端驗證成功後，以 **HMAC-SHA256** 簽發有效期 1 小時的 JWT。
-4. 前端將 token 存入 `localStorage`；`Login.vue` 每 10 分鐘呼叫 `POST /api/auth/tick` 續期。
-5. axios 攔截器會替非白名單請求加上 `Authorization: Bearer <token>`。
+1. 前端點擊「使用 Discord 登入」，導向 `GET /v1/auth/discord/start`。後端產生一次性 `state`（32 bytes 隨機 hex，10 分鐘有效、單次使用），並以 302 導向 Discord OAuth2 授權頁（`scope=identify`）。
+2. Discord 導回 `GET /v1/auth/discord/callback?code=&state=`。後端驗證並消耗 state（無效或過期回 403），以授權碼向 Discord 換取 `access_token`，再取得 Discord 使用者 ID。
+3. 後端依 `data/config.json` 的 `discord.admin` 清單計算 `admin` claim，以 **HMAC-SHA256** 簽發有效期 1 小時的 JWT（含 `iat`、`exp`、`discord_id`、`admin`），寫入 `auth.login` 稽核紀錄，並 302 導向 `{WEB_ORIGIN}/auth/callback#token=<jwt>`。
+4. 前端 `DiscordCallback.vue` 從 URL fragment 讀取 token，存入 `localStorage`、呼叫 `POST /v1/auth/tick` 驗證、設定登入狀態後返回首頁。
+5. `Login.vue` 每 10 分鐘呼叫 `POST /v1/auth/tick` 續期；續期時 `admin` 會依 `CONFIG.discord.admin` 重新計算，而不是沿用舊 token 的值。
+6. axios 攔截器會替非白名單請求加上 `Authorization: Bearer <token>`。
+
+> 舊版 8 碼驗證碼流程（Discord `/auth` + `POST /v1/auth/login`）暫時保留作為備用，簽發的 token 固定帶有 `admin: true`，預計下一版移除。
 
 > JWT 簽署金鑰在每次伺服器啟動時隨機產生。伺服器重啟後所有既有 session 立即失效，管理員必須重新登入。這是刻意的設計，避免永久管理員 session。
 
-管理員身分由 `data/config.json` 的 `discord.admin` 陣列決定；後端解碼 JWT 後比對 Discord 使用者 ID。
+管理員身分由 `data/config.json` 的 `discord.admin` 陣列決定，登入時寫入 JWT 的 `admin` claim；所有管理員 API 只認 token 中的 `admin` claim，不再於每次請求查詢名單，因此修改 `data/config.json` 並重啟後，最慢會在下次續期（10 分鐘內）生效。
+
+### 連結 YouTube 頻道
+
+Discord 帳號與 YouTube 頻道的綁定已從 Device Flow（驗證碼）改為兩條 OAuth 授權路徑，兩條共用同一組一次性 link intent（10 分鐘有效、單次使用）與同一個綁定服務，成功寫入 `user.link` 稽核紀錄：
+
+1. **透過 Discord 連結**：前端呼叫 `POST /v1/link/start`（`provider: "discord"`，需有效 JWT），取得導向 Discord 授權頁的網址（`scope=identify connections`，與登入共用同一個 callback）。使用者需先在 Discord 使用者設定 → 連結 頁面綁定 YouTube。callback 時後端呼叫 Discord 的 `GET /users/@me/connections`，找出 `type == "youtube"` 的 connection（`id` 即 YouTube 頻道 ID、`name` 為頻道名稱）完成綁定。
+2. **透過 Google 授權**：前端呼叫 `POST /v1/link/start`（`provider: "google"`），取得導向 Google 帳號登入頁的網址（`scope=https://www.googleapis.com/auth/youtube.readonly`；client 設定沿用 `YOUTUBE_TOKEN`，回呼網址來自 `GOOGLE_OAUTH_REDIRECT_URI`）。callback 時後端呼叫 `GET /youtube/v3/channels?part=snippet&mine=true` 取得該帳號旗下的頻道完成綁定。
+
+Discord 的 `/link` 指令不再私訊 Device Flow 驗證碼，改為直接回覆上述兩條授權連結（ephemeral 訊息，各綁定一組 link intent）。無論從網頁或 Discord 進入，結果都會導向前端 `/link/result` 頁面（成功顯示頻道 ID；失敗依 `reason` 顯示對應訊息）。
+
+### 授權 YouTube 監聽器
+
+YouTube 監聽器不再使用 OAuth2 Device Flow（私訊驗證碼），改用 **Google OAuth2 授權碼流程 + 離線 refresh token**，與頻道連結的 Google 路徑共用同一支 OAuth client（`YOUTUBE_TOKEN`）與同一個 callback（`/v1/auth/google/callback`）：
+
+1. 管理員在網站設定頁按「授權 YouTube 監聽器」，前端呼叫 `POST /v1/auth/google/listener/start`（admin only），後端建立一次性 listener state（10 分鐘有效、單次使用）並回傳 Google 授權網址（`scope=youtube.readonly`、`access_type=offline`、`prompt=consent`，確保一定發放 refresh token）。
+2. 完成授權後，callback 交換授權碼並把 refresh token 以 `AuthorizedUserSecret` JSON 格式（`client_id`、`client_secret`、`refresh_token`、`type: authorized_user`，權限 0600、先寫暫存檔再 rename）寫入 `data/youtube.secret`，成功時寫入 `auth.youtube_listener_authorized` 稽核紀錄，並導向 `/link/result?status=ok&listener=1`。
+3. 監聽器啟動時讀取 `data/youtube.secret`（yup_oauth2 的 `AuthorizedUserAuthenticator` 只用 refresh token 換 access token，不會觸發任何互動流程）；檔案不存在或格式無效時會私訊第一位管理員提示重新授權，並由重啟迴圈每 60 秒重試，授權完成後會自動接上新的 token。
 
 ---
 
@@ -488,11 +522,16 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 
 在專案根目錄建立 `.env`（已列入 `.gitignore`）：
 
-| 變數            | 說明                                              |
-| --------------- | ------------------------------------------------- |
-| `DISCORD_TOKEN` | Discord Bot Token                                 |
-| `YOUTUBE_TOKEN` | YouTube OAuth 用戶端密鑰 JSON（Device Flow 使用） |
-| `AUDIT_LOG_DIR` | 稽核日誌目錄；預設為相對於工作目錄的 `logs`       |
+| 變數                          | 說明                                                                                                   |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `DISCORD_TOKEN`               | Discord Bot Token                                                                                      |
+| `YOUTUBE_TOKEN`               | YouTube OAuth 用戶端密鑰 JSON（監聽器授權與 Google 連結流程共用同一支 client）                         |
+| `DISCORD_OAUTH_CLIENT_ID`     | Discord OAuth2 用戶端 ID（必填，缺少時登入／連結端點回 503）                                           |
+| `DISCORD_OAUTH_CLIENT_SECRET` | Discord OAuth2 用戶端密鑰（必填）                                                                      |
+| `DISCORD_OAUTH_REDIRECT_URI`  | Discord OAuth2 回呼網址（必填，需與 Discord Developer Portal 設定一致；登入與連結共用同一個 callback） |
+| `GOOGLE_OAUTH_REDIRECT_URI`   | Google OAuth2 回呼網址（連結流程必填，需與 Google Cloud Console 設定一致；缺少時連結端點回 503）       |
+| `WEB_ORIGIN`                  | 登入／連結完成後導回的前端來源；可選，預設 `https://www.mercuryland.pp.ua`                             |
+| `AUDIT_LOG_DIR`               | 稽核日誌目錄；預設為相對於工作目錄的 `logs`                                                            |
 
 `cargo dev` 會透過 `cargo-dotenv` 自動載入根目錄的 `.env`；直接跑 `cargo run` 不會讀取 `.env`，需要先把變數匯出到環境。
 
@@ -511,10 +550,10 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 其他執行期檔案：
 
 - `data/sqlite.db`：SQLite 資料庫（WAL 模式）
-- `data/youtube.secret`：Device Flow 取得的 OAuth token（首次啟動後產生）
+- `data/youtube.secret`：YouTube 監聽器的 `AuthorizedUserSecret` JSON（由管理員在設定頁完成「授權 YouTube 監聽器」後寫入；舊版 Device Flow 的 token 檔格式已不相容，需重新授權一次）
 - `logs/`：稽核日誌（每日依分類分檔，可用 `AUDIT_LOG_DIR` 覆寫；已結束的日期會自動壓縮為 `.log.gz`）
 
-> 首次啟動 YouTube 監聽器時，若 `data/youtube.secret` 不存在，機器人會私訊第一位管理員 Device Flow 驗證碼，完成授權後才會開始監聽。
+> 若 `data/youtube.secret` 不存在或格式無效，YouTube 監聽器會私訊第一位管理員，提示到網站設定頁按「授權 YouTube 監聽器」重新授權；授權完成後監聽器會在下次重試時自動使用新的 token。
 
 ### 啟動
 
@@ -573,7 +612,7 @@ npx vue-tsc --noEmit
 npm run format:check
 ```
 
-目前共有 **9 個測試檔、94 個測試**。
+目前共有 **18 個測試檔、193 個測試**。
 
 > `check.yml` 目前執行 Rust 測試、格式檢查、前端型別檢查與建置；**尚未**執行 `npm test`。送出 PR 前請在本機手動跑一次。
 
@@ -673,21 +712,21 @@ compose 片段：
 
 <!-- prettier-ignore -->
 ```json
-{"schema":1,"time":"2026-11-30T21:03:21.123+08:00","category":"penalty","actor":{"kind":"admin","id":"000000000000000000"},"action":"penalty.insert","target":{"table":"penalty","id":"42"},"before":null,"after":{"id":42,"date":"2026-12-01","name":"喝水","detail":"<p>喝水 3000ml</p>","state":0,"history":[]},"amount":null,"balance":null,"source":"web:/api/penalty/insert","extra":null}
+{"schema":1,"time":"2026-11-30T21:03:21.123+08:00","category":"penalty","actor":{"kind":"admin","id":"000000000000000000"},"action":"penalty.insert","target":{"table":"penalty","id":"42"},"before":null,"after":{"id":42,"date":"2026-12-01","name":"喝水","detail":"<p>喝水 3000ml</p>","state":0,"history":[]},"amount":null,"balance":null,"source":"web:/v1/penalty/insert","extra":null}
 ```
 
-| 欄位                     | 說明                                                      |
-| ------------------------ | --------------------------------------------------------- |
-| `schema`                 | 格式版本，目前為 `1`                                      |
-| `time`                   | UTC+8 的 RFC3339 時間（含毫秒）                           |
-| `category`               | 分類，同時決定檔名                                        |
-| `actor.kind`／`actor.id` | 操作者類型與識別碼                                        |
-| `action`                 | 動作名稱（見下表）                                        |
-| `target`                 | 受影響的資料表與 id                                       |
-| `before`／`after`        | 變更前後的資料（已消毒）                                  |
-| `amount`／`balance`      | 水星幣異動量與異動後餘額                                  |
-| `source`                 | 來源，例如 `web:/api/penalty/insert`、`youtube:live_chat` |
-| `extra`                  | 其他補充資訊                                              |
+| 欄位                     | 說明                                                     |
+| ------------------------ | -------------------------------------------------------- |
+| `schema`                 | 格式版本，目前為 `1`                                     |
+| `time`                   | UTC+8 的 RFC3339 時間（含毫秒）                          |
+| `category`               | 分類，同時決定檔名                                       |
+| `actor.kind`／`actor.id` | 操作者類型與識別碼                                       |
+| `action`                 | 動作名稱（見下表）                                       |
+| `target`                 | 受影響的資料表與 id                                      |
+| `before`／`after`        | 變更前後的資料（已消毒）                                 |
+| `amount`／`balance`      | 水星幣異動量與異動後餘額                                 |
+| `source`                 | 來源，例如 `web:/v1/penalty/insert`、`youtube:live_chat` |
+| `extra`                  | 其他補充資訊                                             |
 
 ### 分類與動作
 
@@ -729,8 +768,9 @@ compose 片段：
 
 ### 登入與登出
 
-- Web JWT 目前帶有 Discord 使用者 ID（`discord_id`），管理員身分直接取自 token。
-- `POST /api/auth/logout` 會在記憶體中撤銷 token 並寫入 `auth.logout`；撤銷表在伺服器重啟後清空。
+- Web JWT 帶有 Discord 使用者 ID（`discord_id`）與 `admin` boolean claim；所有管理員 API 只接受 `admin: true` 的 token，`/v1/auth/tick` 續期時會依 `discord.admin` 重新計算 `admin`。
+- Discord OAuth2 登入會寫入 `auth.login`（`extra.via = "discord_oauth"`、`extra.admin`、`extra.peer_ip`）；舊版驗證碼登入亦寫入 `auth.login`。
+- `POST /v1/auth/logout` 會在記憶體中撤銷 token 並寫入 `auth.logout`；撤銷表在伺服器重啟後清空。
 - 直接關閉分頁或 token 自然到期**不會**產生登出稽核紀錄。
 
 ### 與 R2 備份的關係
@@ -738,7 +778,7 @@ compose 片段：
 - 既有的 `r2_backup.sh` 只快照 `data/sqlite.db`；稽核日誌預設留在主機本機，不會進入資料庫備份。
 - 主機端備份腳本（含 R2 憑證）不在此儲存庫中；只有資料庫快照會同步到 R2。稽核日誌的保留策略改由應用程式負責，請勿再讓該腳本刪除日誌。
 - 若要長期歸檔，請在清理前把日誌同步到**另一個 R2 前綴**，並在該前綴設定生命週期規則。
-- 不要把日誌加入 `/api/setting/backup` 的下載內容。
+- 不要把日誌加入 `/v1/setting/backup` 的下載內容。
 
 ---
 
@@ -748,7 +788,7 @@ compose 片段：
 mercuryland/
 ├── web/                              # Vue 3 前端
 │   ├── main.ts                       # 應用程式進入點（Vuestic、router、全域樣式）
-│   ├── router.ts                     # 11 個頁面路由、/setting → /settings 重新導向、1 個 404 catch-all
+│   ├── router.ts                     # 14 個頁面路由、/setting → /settings 重新導向、1 個 404 catch-all
 │   ├── App.vue                       # 導覽列、登入、footer 與 router-view
 │   ├── Leaderboard.vue               # 水星排行（前 50 名、前三名頒獎台）
 │   ├── NotFound.vue                  # 404 頁面
@@ -764,6 +804,7 @@ mercuryland/
 │   │   ├── wheel/                    # 幸運轉盤與 Spinner
 │   │   ├── setting/                  # 設定頁、SettingCard、稽核紀錄頁（Audit）
 │   │   ├── login/                    # 管理員登入／登出
+│   │   ├── link/                     # 連結 YouTube 頻道頁與 OAuth 結果頁
 │   │   ├── contact/                  # 聯絡我們
 │   │   └── law/                      # 服務條款、隱私權政策
 │   ├── composables/                  # axios、authState、penalty、vod、storage、viewMode 等
@@ -778,8 +819,8 @@ mercuryland/
 │   ├── error.rs                      # ServerError
 │   ├── audit.rs                      # JSONL 稽核日誌寫入器（每日依分類分檔）
 │   ├── webpage/                      # actix-web API
-│   │   ├── mod.rs                    # 25 條路由註冊、CORS、匿名快取啟動
-│   │   ├── auth/                     # login、tick、JWT 驗證
+│   │   ├── mod.rs                    # 31 條路由註冊、CORS
+│   │   ├── auth/                     # Discord OAuth（登入＋連結）、Google OAuth 回呼（連結＋監聽器授權）、link/listener state、login、tick、JWT 驗證
 │   │   ├── wheel/                    # submit（update.rs 未編譯）
 │   │   ├── video/                    # VOD CRUD、metadata、批次上傳
 │   │   ├── penalty/                  # 懲罰 CRUD、詳情、歷史
@@ -813,15 +854,14 @@ mercuryland/
 
 ## 第三方整合
 
-| 服務                    | 用途                                                         |
-| ----------------------- | ------------------------------------------------------------ |
-| **Discord**             | 機器人、斜線指令、驗證碼登入、公告、匿名頻道與退款流程       |
-| **YouTube Data API v3** | 直播偵測、聊天室訊息讀取（60 秒輪詢）、OAuth 2.0 Device Flow |
-| **YouTube 直播頁面**    | 由 `/channel/{id}/live` 的 HTML 解析直播 video ID            |
-| **Cloudflare Pages**    | 前端靜態託管與自動部署                                       |
-| **Cloudflare Tunnel**   | 後端 SSH 部署隧道與 `api.mercuryland.pp.ua` 反向代理         |
-| **Google Fonts**        | Source Sans Pro、Playfair Display、Material Icons            |
-| **api.ipify.org**       | 登入時取得客戶端 IP，供後端記錄登入來源                      |
+| 服務                    | 用途                                                                                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Discord**             | 機器人、斜線指令、OAuth2 登入、公告、匿名頻道與退款流程                                                                                                      |
+| **YouTube Data API v3** | 直播偵測、聊天室訊息讀取（60 秒輪詢）、OAuth 2.0 授權碼流程（監聽器離線 refresh token；頻道連結走 Discord `connections` 與 Google OAuth `youtube.readonly`） |
+| **YouTube 直播頁面**    | 由 `/channel/{id}/live` 的 HTML 解析直播 video ID                                                                                                            |
+| **Cloudflare Pages**    | 前端靜態託管與自動部署                                                                                                                                       |
+| **Cloudflare Tunnel**   | 後端 SSH 部署隧道與 `api.mercuryland.pp.ua` 反向代理                                                                                                         |
+| **Google Fonts**        | Source Sans Pro、Playfair Display、Material Icons                                                                                                            |
 
 ---
 
@@ -830,7 +870,7 @@ mercuryland/
 以下是目前程式碼中已知、但尚未影響主要流程的落差：
 
 - 匿名頻道功能自 2026-11 起停用：`src/webpage/anonymous/`、`src/discord/anonymous.rs`、`src/database/anonymous.rs` 不再納入編譯（檔案保留），設定頁的「匿名頻道」卡片改為灰色停用狀態。
-- v1 曾建立 `wheel` 資料表；目前的轉盤流程只使用 `/api/wheel/submit`。`src/webpage/wheel/update.rs` 未被 `wheel/mod.rs` 宣告編譯，`011_drop_wheel_table.sql` 也未列入遷移鏈。
+- v1 曾建立 `wheel` 資料表；目前的轉盤流程只使用 `/v1/wheel/submit`。`src/webpage/wheel/update.rs` 未被 `wheel/mod.rs` 宣告編譯，`011_drop_wheel_table.sql` 也未列入遷移鏈。
 - `check.yml` 尚未執行 Vitest；前端測試需在本機以 `npm test` 執行。
 
 ---
@@ -851,7 +891,7 @@ JWT 簽署金鑰在每次啟動時隨機產生，重啟後所有既有 token 立
 
 ### 如何成為管理員？
 
-將 Discord 使用者 ID 加入 `data/config.json` 的 `discord.admin` 陣列，重啟服務後生效；接著在 Discord 執行 `/auth` 取得登入驗證碼。
+將 Discord 使用者 ID 加入 `data/config.json` 的 `discord.admin` 陣列，重啟服務後生效；接著在網站點擊「使用 Discord 登入」授權即可。舊版仍可在 Discord 執行 `/auth` 取得驗證碼登入。
 
 ### 前端開發時 API 連不上？
 

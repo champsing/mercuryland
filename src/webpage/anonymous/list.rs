@@ -17,7 +17,7 @@ pub struct AnonymousWithUser {
     pub updated_at: DateTime<Utc>,
 }
 
-#[get("/api/anonymous/list")]
+#[get("/v1/anonymous/list")]
 pub async fn handler(req: HttpRequest) -> Result<impl Responder, ServerError> {
     if !auth::extract_and_verify(&req) {
         return Ok(HttpResponse::Forbidden().finish());

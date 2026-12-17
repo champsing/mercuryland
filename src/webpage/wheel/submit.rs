@@ -45,14 +45,14 @@ mod tests {
     }
 }
 
-#[post("/api/wheel/submit")]
+#[post("/v1/wheel/submit")]
 pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, ServerError> {
     if request.penalties.iter().any(|p| p.1 != 0 && p.1 != 1) {
         // The state must be 未生效 or 未完成
         return Ok(HttpResponse::BadRequest().finish());
     }
 
-    if !auth::verify(&request.token) {
+    if !auth::verify_admin(&request.token) {
         return Ok(HttpResponse::Forbidden().finish());
     }
 
@@ -99,7 +99,7 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         let record = AuditRecord::new(Category::Wheel, actor, "wheel.submit")
             .after(&inserted)
             .extra(json!({ "channel_id": channel, "count": inserted.len() }))
-            .source("web:/api/wheel/submit");
+            .source("web:/v1/wheel/submit");
 
         Ok((Some(channel), vec![record]))
     })

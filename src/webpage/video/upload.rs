@@ -9,7 +9,7 @@ use actix_web::{HttpResponse, Responder, post};
 use futures_util::TryStreamExt as _;
 use serde_json::{Value, json};
 
-#[post("/api/video/upload-json")]
+#[post("/v1/video/upload-json")]
 pub async fn handler(mut payload: Multipart) -> Result<impl Responder, ServerError> {
     let mut token: Option<String> = None;
     let mut file_bytes: Option<Vec<u8>> = None;
@@ -49,7 +49,7 @@ pub async fn handler(mut payload: Multipart) -> Result<impl Responder, ServerErr
         None => return Ok(HttpResponse::Forbidden().finish()),
     };
 
-    if !auth::verify(&token) {
+    if !auth::verify_admin(&token) {
         return Ok(HttpResponse::Forbidden().finish());
     }
 
@@ -85,7 +85,7 @@ pub async fn handler(mut payload: Multipart) -> Result<impl Responder, ServerErr
                         AuditRecord::new(Category::Video, actor.clone(), "video.insert")
                             .target("video", video.id)
                             .after(&video)
-                            .source("web:/api/video/upload-json"),
+                            .source("web:/v1/video/upload-json"),
                     );
                 }
                 Err(err) => {
@@ -99,7 +99,7 @@ pub async fn handler(mut payload: Multipart) -> Result<impl Responder, ServerErr
             records.push(
                 AuditRecord::new(Category::Video, actor, "video.upload_summary")
                     .extra(json!({ "inserted": inserted, "skipped": skipped }))
-                    .source("web:/api/video/upload-json"),
+                    .source("web:/v1/video/upload-json"),
             );
         }
 

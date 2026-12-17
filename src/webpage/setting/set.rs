@@ -11,21 +11,19 @@ pub struct Request {
     pub value: String,
 }
 
-#[post("/api/setting/config")]
+#[post("/v1/setting/config")]
 pub async fn handler(
     req: HttpRequest,
     request: web::Json<Request>,
 ) -> Result<impl Responder, ServerError> {
-    if !auth::extract_and_verify(&req) {
+    let Some(claims) = auth::extract_admin_claims(&req) else {
         return Ok(HttpResponse::Forbidden().finish());
-    }
+    };
 
     let id = request.id;
     let value = request.value.clone();
 
-    let actor = auth::extract_claims(&req)
-        .map(|claims| Actor::admin(claims.discord_id))
-        .unwrap_or_else(Actor::anonymous);
+    let actor = Actor::admin(claims.discord_id);
 
     let updated = with_transaction_value_audited(move |transaction| {
         let config = match id {
@@ -44,7 +42,7 @@ pub async fn handler(
             .target("config", config.key())
             .before_opt(before.as_ref())
             .after(&value)
-            .source("web:/api/setting/config");
+            .source("web:/v1/setting/config");
 
         Ok((true, vec![record]))
     })

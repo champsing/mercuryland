@@ -46,7 +46,7 @@ describe("fetchAuditPage", () => {
         };
         const page = await fetchAuditPage(query);
 
-        expect(get).toHaveBeenCalledWith("/api/audit/list", {
+        expect(get).toHaveBeenCalledWith("/v1/audit/list", {
             params: query,
         });
         expect(page.items).toHaveLength(1);
@@ -67,7 +67,7 @@ describe("fetchAuditPage", () => {
         };
         const page = await fetchAuditPage(query);
 
-        expect(get).toHaveBeenCalledWith("/api/audit/list", {
+        expect(get).toHaveBeenCalledWith("/v1/audit/list", {
             params: query,
         });
         expect(page.total).toBe(202);
@@ -131,7 +131,7 @@ describe("fetchActorProfiles", () => {
             ["UCabc", "UCabc", ""],
         );
 
-        expect(get).toHaveBeenCalledWith("/api/audit/actors", {
+        expect(get).toHaveBeenCalledWith("/v1/audit/actors", {
             params: { ids: "42", youtube: "UCabc" },
         });
         expect(profiles).toEqual({

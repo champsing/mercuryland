@@ -51,12 +51,12 @@ pub struct Query {
 
 /// Resolve Discord and YouTube actor IDs to names and avatar URLs for the
 /// audit viewer.
-#[get("/api/audit/actors")]
+#[get("/v1/audit/actors")]
 pub async fn handler(
     req: HttpRequest,
     query: web::Query<Query>,
 ) -> Result<impl Responder, ServerError> {
-    if !auth::extract_and_verify(&req) {
+    if auth::extract_admin_claims(&req).is_none() {
         return Ok(HttpResponse::Forbidden().finish());
     }
 

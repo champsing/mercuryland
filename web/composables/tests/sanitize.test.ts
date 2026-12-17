@@ -11,7 +11,7 @@ describe("sanitizeDetailHtml", () => {
     it("strips scripts and inline event handlers but keeps content", () => {
         const result = sanitizeDetailHtml(
             '<script>alert(1)</script><p onclick="alert(2)">keep</p>' +
-                '<img src="/api/image/abc" onerror="alert(3)">',
+                '<img src="/v1/image/abc" onerror="alert(3)">',
         );
 
         expect(result).not.toContain("script");
@@ -65,8 +65,8 @@ describe("sanitizeDetailHtml", () => {
     });
 
     it("preserves a relative image path", () => {
-        const result = sanitizeDetailHtml('<img src="/api/image/abc">');
+        const result = sanitizeDetailHtml('<img src="/v1/image/abc">');
 
-        expect(result).toContain('src="/api/image/abc"');
+        expect(result).toContain('src="/v1/image/abc"');
     });
 });

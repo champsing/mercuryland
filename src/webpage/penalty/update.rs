@@ -16,11 +16,11 @@ pub struct Request {
     pub state: i32,
 }
 
-#[post("/api/penalty/update")]
+#[post("/v1/penalty/update")]
 pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, ServerError> {
     let request = request.into_inner();
 
-    if !auth::verify(&request.token) {
+    if !auth::verify_admin(&request.token) {
         return Ok(HttpResponse::Forbidden().finish());
     }
 
@@ -68,7 +68,7 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
             .target("penalty", penalty.id)
             .before(&original)
             .after(&penalty)
-            .source("web:/api/penalty/update");
+            .source("web:/v1/penalty/update");
 
         Ok((Some(penalty), vec![record]))
     })

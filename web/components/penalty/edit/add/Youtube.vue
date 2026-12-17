@@ -255,7 +255,7 @@ async function ensureVideosLoaded() {
     try {
         isLoading.value = true;
         loadError.value = null;
-        const response = await api.get<VodItem[]>(`/api/video/list`);
+        const response = await api.get<VodItem[]>(`/v1/video/list`);
         videos.value = response.data
             .map((video) => ({
                 ...video,

@@ -30,7 +30,7 @@ const vodData = ref<VodItem[]>([]);
 
 async function loadVodData() {
     try {
-        const response = await api.get<VodItem[]>(`/api/video/list`);
+        const response = await api.get<VodItem[]>(`/v1/video/list`);
         vodData.value = response.data;
     } catch (error) {
         console.error("Failed to load VOD data", error);

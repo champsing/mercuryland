@@ -18,11 +18,11 @@ pub struct Request {
     pub duration: String,
 }
 
-#[post("/api/video/insert")]
+#[post("/v1/video/insert")]
 pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, ServerError> {
     let request = request.into_inner();
 
-    if !auth::verify(&request.token) {
+    if !auth::verify_admin(&request.token) {
         return Ok(HttpResponse::Forbidden().finish());
     }
 
@@ -50,7 +50,7 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         let record = AuditRecord::new(Category::Video, actor, "video.insert")
             .target("video", video.id)
             .after(&video)
-            .source("web:/api/video/insert");
+            .source("web:/v1/video/insert");
 
         Ok((video, vec![record]))
     })

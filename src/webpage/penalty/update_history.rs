@@ -19,11 +19,11 @@ pub struct Request {
     pub history: Vec<(i32, NaiveDate)>,
 }
 
-#[post("/api/penalty/history/update")]
+#[post("/v1/penalty/history/update")]
 pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, ServerError> {
     let request = request.into_inner();
 
-    if !auth::verify(&request.token) {
+    if !auth::verify_admin(&request.token) {
         return Ok(HttpResponse::Forbidden().finish());
     }
 
@@ -63,7 +63,7 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
             .target("penalty", penalty.id)
             .before(&original)
             .after(&penalty)
-            .source("web:/api/penalty/history/update");
+            .source("web:/v1/penalty/history/update");
 
         Ok((UpdateOutcome::Updated, vec![record]))
     })

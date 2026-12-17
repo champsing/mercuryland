@@ -10,7 +10,7 @@ use futures_util::TryStreamExt as _;
 use serde_json::json;
 use uuid::Uuid;
 
-#[post("/api/image/upload")]
+#[post("/v1/image/upload")]
 pub async fn handler(mut payload: Multipart) -> Result<impl Responder, ServerError> {
     let mut token: Option<String> = None;
     let mut file_data: Option<Vec<u8>> = None;
@@ -61,7 +61,7 @@ pub async fn handler(mut payload: Multipart) -> Result<impl Responder, ServerErr
         None => return Ok(HttpResponse::Forbidden().finish()),
     };
 
-    if !auth::verify(&token) {
+    if !auth::verify_admin(&token) {
         return Ok(HttpResponse::Forbidden().finish());
     }
 
@@ -93,7 +93,7 @@ pub async fn handler(mut payload: Multipart) -> Result<impl Responder, ServerErr
     let (url, existed) = with_transaction_value_audited(move |transaction| {
         // Check if image already exists
         if Image::by_name(&name, transaction)?.is_some() {
-            return Ok(((format!("/api/image/get/{}", name), true), Vec::new()));
+            return Ok(((format!("/v1/image/get/{}", name), true), Vec::new()));
         }
 
         let after = json!({
@@ -114,9 +114,9 @@ pub async fn handler(mut payload: Multipart) -> Result<impl Responder, ServerErr
         let record = AuditRecord::new(Category::Image, actor, "image.upload")
             .target("image", name)
             .after_json(after)
-            .source("web:/api/image/upload");
+            .source("web:/v1/image/upload");
 
-        Ok(((format!("/api/image/get/{}", name), false), vec![record]))
+        Ok(((format!("/v1/image/get/{}", name), false), vec![record]))
     })
     .await?;
 

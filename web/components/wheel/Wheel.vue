@@ -48,7 +48,7 @@ const APIstatus = ref<boolean | null>(null);
 
 async function getAPIStatus() {
     const status = await api
-        .get("/api/ping")
+        .get("/v1/ping")
         .then((response) => {
             return response.data.status;
         })
@@ -139,7 +139,7 @@ function submit(hide?: CallableFunction) {
         return [item.label, item.isActive ? 1 : 0];
     });
 
-    api.post("/api/wheel/submit", {
+    api.post("/v1/wheel/submit", {
         token: token,
         penalties: penaltiesPayload,
     })

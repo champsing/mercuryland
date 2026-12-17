@@ -28,7 +28,7 @@ export const METADATA_FAILED_MESSAGE =
 /** Shown when a save collides with the unique index on `video.link`. */
 export const DUPLICATE_LINK_MESSAGE = "此影片代碼已被其他直播紀錄使用";
 
-/** The status `/api/video/{insert,update}` answers on a duplicate code. */
+/** The status `/v1/video/{insert,update}` answers on a duplicate code. */
 const HTTP_CONFLICT = 409;
 /** The backend's scrape has no timeout of its own, so the client owns one. */
 const METADATA_TIMEOUT_MS = 15_000;
@@ -107,7 +107,7 @@ export function timeDateToHMS(value: Date): string {
 /**
  * Maps a failed save onto the message the dialogs show.
  *
- * Both `/api/video/insert` and `/api/video/update` answer 409 when the code
+ * Both `/v1/video/insert` and `/v1/video/update` answer 409 when the code
  * already belongs to another video, so the mapping lives here instead of being
  * repeated — and forgotten — per form.
  */
@@ -171,7 +171,7 @@ export interface VodMetadataAutofill {
 }
 
 /**
- * Wires a VOD dialog's robot button to `/api/video/metadata`.
+ * Wires a VOD dialog's robot button to `/v1/video/metadata`.
  *
  * Owns everything both dialogs used to duplicate: the blank-code guard, the
  * in-flight flag, the abort/timeout of a superseded scrape, the mapping onto
@@ -272,7 +272,7 @@ export async function fetchVodMetadata(
     }
 
     const response = await api.post<MetadataResponse>(
-        "/api/video/metadata",
+        "/v1/video/metadata",
         { url: link },
         { signal: options.signal, timeout: options.timeoutMs },
     );
