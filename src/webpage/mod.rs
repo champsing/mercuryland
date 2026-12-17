@@ -94,6 +94,7 @@ pub async fn run() -> Result<(), ServerError> {
             .service(auth::link::start_handler)
             .service(auth::link::google_listener_start_handler)
             .service(auth::google::callback_handler)
+            .service(auth::google::listener_status_handler)
             .service(auth::tick::handler)
             .service(auth::logout::handler)
             .service(audit::list::handler)

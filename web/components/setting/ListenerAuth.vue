@@ -1,11 +1,45 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { onMounted, ref } from "vue";
 import api from "@composables/axios";
 import { VaIcon } from "vuestic-ui";
 import SettingCard from "./SettingCard.vue";
 
 const authorizing = ref(false);
 const errorMessage = ref("");
+const authorizedAt = ref<string | null>(null);
+
+async function fetchListenerStatus() {
+    try {
+        const { data } = await api.get<{ authorized_at: string | null }>(
+            "/v1/auth/google/listener/status",
+        );
+        authorizedAt.value = data?.authorized_at ?? null;
+    } catch (error) {
+        // 狀態查詢失敗不影響授權按鈕，安靜處理即可
+        console.error("Failed to fetch listener authorization status", error);
+    }
+}
+
+onMounted(fetchListenerStatus);
+
+// 把 RFC 3339 時間戳轉成本地時間的 YYYY-MM-DD HH:mm
+function formatAuthorizedAt(value: string): string {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+        return value;
+    }
+    const parts = new Intl.DateTimeFormat("zh-TW", {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+    }).formatToParts(date);
+    const pick = (type: string) =>
+        parts.find((part) => part.type === type)?.value ?? "";
+    return `${pick("year")}-${pick("month")}-${pick("day")} ${pick("hour")}:${pick("minute")}`;
+}
 
 async function startListenerAuthorization() {
     errorMessage.value = "";
@@ -41,9 +75,19 @@ async function startListenerAuthorization() {
         >
             <VaIcon name="vpn_key" size="small" aria-hidden="true" />
             <span>{{
-                authorizing ? "正在前往授權頁…" : "授權 YouTube 監聽器"
+                authorizing
+                    ? "正在前往授權頁…"
+                    : authorizedAt
+                      ? "重新授權 YouTube 監聽器"
+                      : "授權 YouTube 監聽器"
             }}</span>
         </button>
+        <p
+            v-if="authorizedAt"
+            class="mt-2 text-sm leading-relaxed text-zinc-400"
+        >
+            上次授權：{{ formatAuthorizedAt(authorizedAt) }}
+        </p>
         <p
             v-if="errorMessage"
             class="mt-2 text-sm leading-relaxed text-rose-300"
