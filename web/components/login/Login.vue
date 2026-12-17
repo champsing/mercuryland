@@ -17,6 +17,7 @@ const props = defineProps({
 
 const modal = reactive({
     show: false,
+    code: false,
     auth: false,
     fail: false,
 });
@@ -55,6 +56,17 @@ function restoreFocus() {
 watch(
     () => modal.show,
     async (isOpen) => {
+        // 關閉主彈窗且直接切換到驗證碼彈窗時，不還原 focus，交由新彈窗接管。
+        if (!isOpen && !modal.code) {
+            await nextTick();
+            restoreFocus();
+        }
+    },
+);
+
+watch(
+    () => modal.code,
+    async (isOpen) => {
         if (!isOpen) {
             await nextTick();
             restoreFocus();
@@ -79,6 +91,15 @@ function openLoginLogin() {
     modal.show = true;
     modal.fail = false;
     form.code = ""; // 開啟時清空
+}
+
+function openCodeLogin() {
+    rememberTrigger();
+    modal.show = false;
+    modal.code = true;
+    modal.fail = false;
+    form.code = ""; // 開啟時清空
+    isFocused.value = false;
 }
 
 function openLogoutModal() {
@@ -107,6 +128,7 @@ async function authenticate() {
         localStorage.setItem("token", response.data);
         modal.auth = true;
         modal.show = false;
+        modal.code = false;
         modal.fail = false;
         form.code = "";
         authState.isAuthenticated = true;
@@ -263,10 +285,8 @@ defineExpose({ openLoginModal: openLoginLogin, openLogoutModal });
                     <h3 class="text-2xl font-bold tracking-wide">
                         Discord 登入
                     </h3>
-                    <p id="login-description" class="text-sm text-slate-300">
-                        使用您的 Discord 帳號登入水星樂園。<br />
-                        若 Discord 登入發生問題，可使用 Discord 指令 /auth
-                        取得的 8 位數驗證碼備援登入。
+                    <p class="text-sm text-slate-300">
+                        使用您的 Discord 帳號登入水星樂園。
                     </p>
                 </div>
 
@@ -283,22 +303,41 @@ defineExpose({ openLoginModal: openLoginLogin, openLogoutModal });
                     </span>
                 </VaButton>
 
-                <!-- 備援登入分隔線 -->
-                <div
-                    class="flex w-full items-center gap-3 text-xs font-medium tracking-widest text-slate-400"
-                >
-                    <span
-                        class="h-px flex-1 bg-slate-600/60"
-                        aria-hidden="true"
-                    ></span>
-                    <span>備援登入</span>
-                    <span
-                        class="h-px flex-1 bg-slate-600/60"
-                        aria-hidden="true"
-                    ></span>
+                <p class="text-xs text-slate-400">
+                    無法登入嗎？
+                    <button
+                        type="button"
+                        class="rounded-sm text-slate-300 underline underline-offset-2 transition-colors duration-200 hover:text-sky-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60"
+                        @click="openCodeLogin"
+                    >
+                        使用驗證碼登入
+                    </button>
+                </p>
+            </div>
+        </VaModal>
+
+        <VaModal
+            v-model="modal.code"
+            hide-default-actions
+            close-button
+            :mobile-fullscreen="false"
+            max-width="440px"
+            aria-label="驗證碼登入"
+        >
+            <div
+                class="flex flex-col items-center p-4 sm:p-5 gap-6 text-slate-100"
+            >
+                <div class="text-center space-y-2">
+                    <h3 class="text-2xl font-bold tracking-wide">驗證碼登入</h3>
+                    <p
+                        id="code-login-description"
+                        class="text-sm text-slate-300"
+                    >
+                        請輸入從 Discord 指令 /auth 取得的 8 位數驗證碼。
+                    </p>
                 </div>
 
-                <!-- 8 格驗證碼輸入框（備援登入） -->
+                <!-- 8 格驗證碼輸入框 -->
                 <div class="relative w-full max-w-sm">
                     <input
                         v-model="form.code"
@@ -307,7 +346,7 @@ defineExpose({ openLoginModal: openLoginLogin, openLogoutModal });
                         class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
                         autocomplete="one-time-code"
                         aria-label="Discord 8 位數驗證碼"
-                        aria-describedby="login-description"
+                        aria-describedby="code-login-description"
                         @focus="isFocused = true"
                         @blur="isFocused = false"
                         @input="form.code = form.code.toUpperCase()"
