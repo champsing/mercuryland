@@ -56,6 +56,8 @@ export function linkResultMessage(reason: string | null): string {
             return "授權交換失敗，請稍後再試。";
         case "link_failed":
             return "連結時發生錯誤，請稍後再試；若問題持續請聯絡管理員。";
+        case "cooldown":
+            return "2 小時內只能綁定一次，請稍後再試。";
         default:
             return "連結失敗，請稍後再試。";
     }

@@ -1,19 +1,17 @@
 <script setup lang="ts">
 import api from "@composables/axios";
 import { parseTokenFromHash } from "@composables/discordAuth";
-import { useAuthState } from "@/composables/authState";
+import { applyToken, clearSession } from "@/composables/session";
 import { onMounted, ref } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 
 const router = useRouter();
-const authState = useAuthState();
 const errorMessage = ref("");
 
 onMounted(async () => {
     const token = parseTokenFromHash(window.location.hash);
     if (!token) {
-        authState.isAuthenticated = false;
-        authState.isResolved = true;
+        clearSession();
         errorMessage.value = "找不到登入憑證，請重新登入。";
         return;
     }
@@ -21,15 +19,11 @@ onMounted(async () => {
     localStorage.setItem("token", token);
     try {
         const response = await api.post("/v1/auth/tick", { token });
-        localStorage.setItem("token", response.data);
-        authState.isAuthenticated = true;
-        authState.isResolved = true;
+        applyToken(response.data);
         await router.replace("/");
     } catch (error) {
         console.error("Discord login verification failed:", error);
-        localStorage.removeItem("token");
-        authState.isAuthenticated = false;
-        authState.isResolved = true;
+        clearSession();
         errorMessage.value = "登入驗證失敗，請重新登入。";
     }
 });

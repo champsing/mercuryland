@@ -4,7 +4,8 @@ import { BASE_URL } from "@composables/utils";
 import { nextTick, onMounted, reactive, ref, watch } from "vue";
 import { VaButton, VaIcon, VaModal } from "vuestic-ui";
 
-import { useAuthState } from "@/composables/authState";
+import { resetAuthState } from "@/composables/authState";
+import { applyToken, clearSession } from "@/composables/session";
 import { SignInAlt, SignOutAlt } from "@vicons/fa";
 import { BrandDiscord } from "@vicons/tabler";
 
@@ -28,7 +29,6 @@ const form = reactive({
 
 const isSubmitting = ref(false);
 const isFocused = ref(false); // 追蹤輸入框是否聚焦
-const authState = useAuthState();
 const clientIP = ref("unknown");
 
 // The element that opened the modal, so focus can return there on close. The
@@ -125,13 +125,12 @@ async function authenticate() {
             code: trimmed,
             ip: clientIP.value,
         });
-        localStorage.setItem("token", response.data);
+        applyToken(response.data);
         modal.auth = true;
         modal.show = false;
         modal.code = false;
         modal.fail = false;
         form.code = "";
-        authState.isAuthenticated = true;
     } catch (_) {
         modal.fail = true;
     } finally {
@@ -149,10 +148,8 @@ async function logout() {
     } catch (error) {
         console.error("Error during logout:", error);
     } finally {
-        localStorage.removeItem("token");
+        clearSession();
         modal.auth = false;
-        authState.isAuthenticated = false;
-        authState.isResolved = true;
     }
 }
 
@@ -160,8 +157,7 @@ function tick() {
     const token = localStorage.getItem("token");
     if (token == null) {
         modal.auth = false;
-        authState.isAuthenticated = false;
-        authState.isResolved = true;
+        clearSession();
         return;
     }
 
@@ -169,16 +165,14 @@ function tick() {
         token,
     })
         .then((response) => {
-            localStorage.setItem("token", response.data);
+            applyToken(response.data);
             modal.auth = true;
-            authState.isAuthenticated = true;
         })
         .catch((_) => {
+            // Keep the token for transient failures, but show the logged-out
+            // state until a later tick succeeds.
             modal.auth = false;
-            authState.isAuthenticated = false;
-        })
-        .finally(() => {
-            authState.isResolved = true;
+            resetAuthState();
         });
 }
 

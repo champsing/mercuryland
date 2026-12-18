@@ -113,6 +113,11 @@ describe("linkResultMessage", () => {
         expect(linkResultMessage("link_failed")).toContain("連結時發生錯誤");
     });
 
+    it("maps cooldown to the two-hour limit hint", () => {
+        expect(linkResultMessage("cooldown")).toContain("2 小時內只能綁定一次");
+        expect(linkResultMessage("cooldown")).toContain("請稍後再試");
+    });
+
     it("falls back to a generic message for unknown or missing reasons", () => {
         expect(linkResultMessage("something_else")).toContain("連結失敗");
         expect(linkResultMessage(null)).toContain("連結失敗");
