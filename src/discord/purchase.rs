@@ -61,7 +61,7 @@ pub async fn booster(
 
     // 在一个同步块里处理所有 DB 逻辑，生成好要发送的 message
     let (reply, content) = 'ret: {
-        if amp <= 0 || amp > 9 {
+        if amp == 0 || amp > 9 {
             log::warn!("{}: incorrect level", ctx.invocation_string());
             break 'ret (CommandReply::InvalidInput, None);
         }

@@ -2,7 +2,7 @@
 
 > 水星人的夢幻樂園 — 惡靈 Oreki（Mercury Man）粉絲社群官方網站
 
-[![Version](https://img.shields.io/badge/version-2.25.0-blue)](https://github.com/champsing/mercuryland)
+[![Version](https://img.shields.io/badge/version-2.27.3-blue)](https://github.com/champsing/mercuryland)
 [![License](https://img.shields.io/badge/license-Apache%202.0-green)](./LICENSE)
 [![Website](https://img.shields.io/badge/website-mercuryland.pp.ua-brightgreen)](https://mercuryland.pp.ua)
 [![Check](https://github.com/champsing/mercuryland/actions/workflows/check.yml/badge.svg)](https://github.com/champsing/mercuryland/actions/workflows/check.yml)
@@ -637,12 +637,12 @@ npm run format:check
 
 依變更路徑啟動對應工作：
 
-| 工作    | 內容                                                                      |
-| ------- | ------------------------------------------------------------------------- |
-| Rust    | `cargo fmt --all -- --check`、`cargo test`                                |
-| Docker  | 以 PR 的 secrets 作為 build args 建置 Docker 映像                         |
-| Vue.js  | `npm ci`、`npm run format:check`、`npx vue-tsc --noEmit`、`npm run build` |
-| Version | 比對 `Cargo.toml` 與 `package.json` 的版本是否一致                        |
+| 工作    | 內容                                                                                                                     |
+| ------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Rust    | `cargo fmt --all -- --check`、`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious`、`cargo test` |
+| Docker  | 以 PR 的 secrets 作為 build args 建置 Docker 映像                                                                        |
+| Vue.js  | `npm ci`、`npm run format:check`、`npx vue-tsc --noEmit`、`npm test`、`npm run build`                                    |
+| Version | 比對 `Cargo.toml` 與 `package.json` 的版本是否一致                                                                       |
 
 路徑過濾：Rust 變更觸發 Rust 工作；`Dockerfile`／compose 變更觸發 Docker；`web/**`、`public/**`、前端設定檔變更觸發 Vue.js；版本檔變更觸發 Version。
 
@@ -821,7 +821,6 @@ mercuryland/
 │   ├── composables/                  # axios、authState、penalty、vod、storage、viewMode 等
 │   │   └── tests/                    # composable 的 Vitest 測試
 │   ├── assets/data/                  # 靜態 JSON（法規、地圖、排程、伺服器資訊等）
-│   │   └── penalty_history/          # 懲罰歷史資料（history／latest／calc_history）
 │   └── test/setup.ts                 # Vitest setup（mock useToast）
 ├── src/                              # Rust 後端
 │   ├── main.rs                       # 三個 tokio 任務的入口
@@ -832,7 +831,7 @@ mercuryland/
 │   ├── webpage/                      # actix-web API
 │   │   ├── mod.rs                    # 32 條路由註冊、CORS
 │   │   ├── auth/                     # Discord OAuth（登入＋連結）、Google OAuth 回呼（連結＋監聽器授權）、link/listener state、login、tick、JWT 驗證
-│   │   ├── wheel/                    # submit（update.rs 未編譯）
+│   │   ├── wheel/                    # 幸運轉盤 submit
 │   │   ├── video/                    # VOD CRUD、metadata、批次上傳
 │   │   ├── penalty/                  # 懲罰 CRUD、詳情、歷史
 │   │   ├── leaderboard/              # 排行榜
@@ -850,8 +849,6 @@ mercuryland/
 ├── public/                           # 圖示、歡迎頁圖片、音效、Google 驗證與 .well-known
 ├── data/                             # 執行期資料（sqlite.db、config.json、youtube.secret）
 ├── logs/                             # 稽核日誌（執行期產生，預設 logs/，不進版控）
-├── scripts/                          # 懲罰歷史整理（calc_history.py、read_history.py）
-├── insert_latest.py                  # 一次性資料匯入輔助腳本
 ├── .github/workflows/                # check.yml、publish.yml、build.yml
 ├── Dockerfile
 ├── Cargo.toml / Cargo.lock
@@ -881,8 +878,7 @@ mercuryland/
 以下是目前程式碼中已知、但尚未影響主要流程的落差：
 
 - 匿名頻道功能自 2026-11 起停用：`src/webpage/anonymous/`、`src/discord/anonymous.rs`、`src/database/anonymous.rs` 不再納入編譯（檔案保留），設定頁的「匿名頻道」卡片改為灰色停用狀態。
-- v1 曾建立 `wheel` 資料表；目前的轉盤流程只使用 `/v1/wheel/submit`。`src/webpage/wheel/update.rs` 未被 `wheel/mod.rs` 宣告編譯，`011_drop_wheel_table.sql` 也未列入遷移鏈。
-- `check.yml` 尚未執行 Vitest；前端測試需在本機以 `npm test` 執行。
+- v1 曾建立 `wheel` 資料表；目前的轉盤流程只使用 `/v1/wheel/submit`，該表在後續遷移中已不再使用。
 
 ---
 
