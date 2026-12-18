@@ -637,12 +637,12 @@ npm run format:check
 
 依變更路徑啟動對應工作：
 
-| 工作    | 內容                                                                      |
-| ------- | ------------------------------------------------------------------------- |
-| Rust    | `cargo fmt --all -- --check`、`cargo test`                                |
-| Docker  | 以 PR 的 secrets 作為 build args 建置 Docker 映像                         |
-| Vue.js  | `npm ci`、`npm run format:check`、`npx vue-tsc --noEmit`、`npm run build` |
-| Version | 比對 `Cargo.toml` 與 `package.json` 的版本是否一致                        |
+| 工作    | 內容                                                                                                                     |
+| ------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Rust    | `cargo fmt --all -- --check`、`cargo clippy --all-targets -- -D clippy::correctness -D clippy::suspicious`、`cargo test` |
+| Docker  | 以 PR 的 secrets 作為 build args 建置 Docker 映像                                                                        |
+| Vue.js  | `npm ci`、`npm run format:check`、`npx vue-tsc --noEmit`、`npm test`、`npm run build`                                    |
+| Version | 比對 `Cargo.toml` 與 `package.json` 的版本是否一致                                                                       |
 
 路徑過濾：Rust 變更觸發 Rust 工作；`Dockerfile`／compose 變更觸發 Docker；`web/**`、`public/**`、前端設定檔變更觸發 Vue.js；版本檔變更觸發 Version。
 
