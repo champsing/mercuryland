@@ -3,6 +3,7 @@ pub mod google;
 pub mod link;
 pub mod login;
 pub mod logout;
+pub mod profile;
 pub mod tick;
 
 use actix_web::HttpRequest;

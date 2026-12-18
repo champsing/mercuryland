@@ -1,3 +1,4 @@
+use super::profile::{backfill_profile, discord_profile};
 use super::{Claims, PRIVATE_KEY, SESSION_DURATION_SECS, claims_from_token};
 use crate::config::CONFIG;
 use crate::error::ServerError;
@@ -20,16 +21,29 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
     };
 
     // The personalization claims are carried over from the previous token;
-    // only `admin` is recomputed from the current allowlist.
-    let refreshed = Claims {
-        iat: now,
-        exp: now + SESSION_DURATION_SECS,
-        discord_id: claims.discord_id,
-        admin: CONFIG.discord.admin.contains(&claims.discord_id),
-        username: claims.username,
-        avatar: claims.avatar,
-        youtube: claims.youtube,
+    // only `admin` is recomputed from the current allowlist. Tokens minted
+    // before the personalization claims existed (empty `username`, e.g. the
+    // legacy code login) get one self-healing Discord lookup per renewal
+    // until the profile sticks; tokens that already have a username are
+    // renewed without touching the Discord API.
+    let needs_profile = claims.username.is_empty();
+    let profile = if needs_profile {
+        discord_profile(claims.discord_id).await
+    } else {
+        None
     };
+    let refreshed = backfill_profile(
+        Claims {
+            iat: now,
+            exp: now + SESSION_DURATION_SECS,
+            discord_id: claims.discord_id,
+            admin: CONFIG.discord.admin.contains(&claims.discord_id),
+            username: claims.username,
+            avatar: claims.avatar,
+            youtube: claims.youtube,
+        },
+        profile,
+    );
     let token = refreshed.sign_with_key(&*PRIVATE_KEY)?;
     Ok(HttpResponse::Ok().body(token))
 }
