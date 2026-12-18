@@ -4,6 +4,7 @@ use crate::{
     error::ServerError,
 };
 
+use super::profile::{backfill_profile, discord_profile};
 use super::{Claims, PRIVATE_KEY, SESSION_DURATION_SECS};
 use actix_web::{HttpRequest, HttpResponse, Responder, post, web};
 use chrono::{DateTime, Utc};
@@ -24,8 +25,9 @@ fn struct_claims(discord_id: u64) -> Claims {
             .duration_since(UNIX_EPOCH)
             .expect("Can't get time"),
     );
-    // The legacy code login has no Discord profile to embed, so the
-    // personalization claims stay empty.
+    // Base claims for the legacy code login: the personalization fields start
+    // empty and `backfill_profile` fills them in when the Discord lookup
+    // succeeds.
     Claims {
         iat: now,
         exp: now + SESSION_DURATION_SECS,
@@ -76,7 +78,10 @@ pub async fn login_handler(
         return Ok(HttpResponse::Forbidden().finish());
     };
 
-    let claims = struct_claims(discord_id);
+    // Best-effort profile lookup: a failed query keeps the personalization
+    // claims empty and the login still succeeds.
+    let profile = discord_profile(discord_id).await;
+    let claims = backfill_profile(struct_claims(discord_id), profile);
     let token = claims.clone().sign_with_key(&*PRIVATE_KEY)?;
 
     audit::record(
