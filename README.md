@@ -490,7 +490,7 @@ Schema 由 `src/database/migration/` 中的 **14 個已套用遷移**（v1 → v
 2. Discord 導回 `GET /v1/auth/discord/callback?code=&state=`。後端驗證並消耗 state（無效或過期回 403），以授權碼向 Discord 換取 `access_token`，再取得 Discord 使用者資訊（ID、名稱、頭像）與 YouTube connection。
 3. 後端依 `data/config.json` 的 `discord.admin` 清單計算 `admin` claim，以 **HMAC-SHA256** 簽發有效期 24 小時的 JWT（含 `iat`、`exp`、`discord_id`、`admin`，以及登入時取得的 `username`、`avatar`、`youtube` 個人化 claims），寫入 `auth.login` 稽核紀錄，並 302 導向 `{WEB_ORIGIN}/auth/callback#token=<jwt>`。
 4. 前端 `DiscordCallback.vue` 從 URL fragment 讀取 token，存入 `localStorage`、呼叫 `POST /v1/auth/tick` 驗證、設定登入狀態後返回首頁。
-5. `Login.vue` 每 10 分鐘呼叫 `POST /v1/auth/tick` 續期；續期時 `admin` 會依 `CONFIG.discord.admin` 重新計算，而不是沿用舊 token 的值。
+5. `Login.vue` 每 10 分鐘呼叫 `POST /v1/auth/tick` 續期；續期時 `admin` 會依 `CONFIG.discord.admin` 重新計算，而不是沿用舊 token 的值。驗證碼登入與 `tick` 續期時，若 token 缺少 `username` 個人化 claim（舊版驗證碼登入或 2.27.2 之前簽發的 token），後端會用 bot token 向 Discord 查詢使用者名稱與頭像補進 claims，查不到就維持空；已有 `username` 的 token 續期時不會重複查詢。
 6. axios 攔截器會替非白名單請求加上 `Authorization: Bearer <token>`。
 
 > 舊版 8 碼驗證碼流程（Discord `/auth` + `POST /v1/auth/login`）暫時保留作為備用，簽發的 token 固定帶有 `admin: true`，預計下一版移除。登入彈窗的 Discord 按鈕下方也提供驗證碼備援登入。
