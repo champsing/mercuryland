@@ -14,9 +14,10 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (11, include_str!("011_anonymous_table.sql")),
     (12, include_str!("012_drop_anonymous_content.sql")),
     (13, include_str!("013_penalty_renumber.sql")),
+    (14, include_str!("014_link_cooldown.sql")),
 ];
 
-const VERSION: u32 = 13;
+const VERSION: u32 = 14;
 
 pub fn run_migration(transaction: &rusqlite::Transaction) -> Result<(), ServerError> {
     let mut version =

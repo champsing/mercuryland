@@ -4,7 +4,7 @@ use crate::{
     error::ServerError,
 };
 
-use super::{Claims, PRIVATE_KEY};
+use super::{Claims, PRIVATE_KEY, SESSION_DURATION_SECS};
 use actix_web::{HttpRequest, HttpResponse, Responder, post, web};
 use chrono::{DateTime, Utc};
 use jwt::SignWithKey;
@@ -24,11 +24,16 @@ fn struct_claims(discord_id: u64) -> Claims {
             .duration_since(UNIX_EPOCH)
             .expect("Can't get time"),
     );
+    // The legacy code login has no Discord profile to embed, so the
+    // personalization claims stay empty.
     Claims {
         iat: now,
-        exp: now + 3600,
+        exp: now + SESSION_DURATION_SECS,
         discord_id,
         admin: true,
+        username: String::new(),
+        avatar: None,
+        youtube: None,
     }
 }
 

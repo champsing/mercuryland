@@ -1,4 +1,4 @@
-use super::{Claims, PRIVATE_KEY, claims_from_token};
+use super::{Claims, PRIVATE_KEY, SESSION_DURATION_SECS, claims_from_token};
 use crate::config::CONFIG;
 use crate::error::ServerError;
 use actix_web::{HttpResponse, Responder, post, web};
@@ -19,11 +19,16 @@ pub async fn handler(request: web::Json<Request>) -> Result<impl Responder, Serv
         return Ok(HttpResponse::Forbidden().finish());
     };
 
+    // The personalization claims are carried over from the previous token;
+    // only `admin` is recomputed from the current allowlist.
     let refreshed = Claims {
         iat: now,
-        exp: now + 3600,
+        exp: now + SESSION_DURATION_SECS,
         discord_id: claims.discord_id,
         admin: CONFIG.discord.admin.contains(&claims.discord_id),
+        username: claims.username,
+        avatar: claims.avatar,
+        youtube: claims.youtube,
     };
     let token = refreshed.sign_with_key(&*PRIVATE_KEY)?;
     Ok(HttpResponse::Ok().body(token))

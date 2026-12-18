@@ -5,7 +5,7 @@ use crate::{
     error::ServerError,
     webpage::auth::link::{start_discord_link, start_google_link},
 };
-use chrono::Utc;
+use chrono::{Duration as ChronoDuration, Utc};
 use poise::{self, reply::CreateReply};
 
 async fn check_exist(context: super::Context<'_>) -> Result<bool, ServerError> {
@@ -19,9 +19,40 @@ async fn check_exist(context: super::Context<'_>) -> Result<bool, ServerError> {
     Ok(existence)
 }
 
+/// How much of the server-side binding cooldown is left for `discord_id`.
+///
+/// `None` when the account has no recent successful binding and may start a
+/// new link. This is the same record the shared binding service
+/// (`webpage::auth::link::link_channel`) writes, so the web link paths and the
+/// `/link` command enforce one shared cooldown.
+fn binding_cooldown_remaining(discord_id: u64) -> Result<Option<ChronoDuration>, ServerError> {
+    let mut connection = database::get_connection()?;
+    let transaction = connection.transaction()?;
+    Ok(
+        database::link_cooldown::last_linked_at(discord_id, &transaction)?
+            .and_then(|last| database::link_cooldown::cooldown_remaining(last, Utc::now())),
+    )
+}
+
 #[poise::command(slash_command)]
 pub async fn link(ctx: super::Context<'_>) -> Result<(), ServerError> {
     let author = ctx.author();
+
+    // 伺服器端冷卻：綁定成功後 2 小時內不能再綁定（解綁也不重置），
+    // 冷卻中直接告知剩餘時間，不再發放授權連結。
+    if let Some(remaining) = binding_cooldown_remaining(author.id.get())? {
+        // 無條件進位到分鐘，冷卻剩不到一分鐘時也不會出現「0 分鐘」。
+        let minutes = ((remaining.num_seconds() + 59) / 60).max(1);
+        ctx.send(
+            CreateReply::default()
+                .content(format!(
+                    "您 2 小時內已經綁定過一次，請於 {minutes} 分鐘後再試。"
+                ))
+                .ephemeral(true),
+        )
+        .await?;
+        return Ok(());
+    }
 
     if check_exist(ctx).await? == true {
         ctx.send(

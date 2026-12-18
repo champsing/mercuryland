@@ -3,6 +3,7 @@
 // pub(crate) mod anonymous;
 pub(crate) mod config;
 pub(crate) mod image;
+pub(crate) mod link_cooldown;
 mod migration;
 pub(crate) mod penalty;
 pub(crate) mod user;

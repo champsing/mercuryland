@@ -13,7 +13,7 @@ use crate::{
     config::{
         CFG_YOUTUBE_TOKEN, DiscordOAuthConfig, discord_oauth_config, google_oauth_redirect_uri,
     },
-    database::user::User,
+    database::{link_cooldown, user::User},
     error::ServerError,
     webpage::with_transaction_value_audited,
 };
@@ -305,7 +305,15 @@ pub(super) fn link_result_redirect(
 /// An existing user row for the channel gets its `discord` column set; a
 /// missing row is inserted with `display` (falling back to the channel ID) and
 /// a zero coin balance. Either way a `user.link` audit record is written after
-/// the transaction commits.
+/// the transaction commits, and the binding time is recorded in
+/// `link_cooldown`.
+///
+/// The server-side cooldown lets each Discord account bind at most once per
+/// [`link_cooldown::LINK_COOLDOWN`] (unlinking does not reset it): when a
+/// binding happened too recently, `Err(ServerError::Conflict("link_cooldown"))`
+/// is returned before anything is written or audited. Both OAuth link paths
+/// and the Discord `/link` command share this service, so the limit holds for
+/// all of them.
 pub async fn link_channel(
     discord_id: u64,
     channel_id: &str,
@@ -316,6 +324,13 @@ pub async fn link_channel(
     let display = display.map(str::to_string);
     with_transaction_value_audited(move |transaction| {
         let now = Utc::now();
+
+        let cooling = link_cooldown::last_linked_at(discord_id, transaction)?
+            .and_then(|last| link_cooldown::cooldown_remaining(last, now));
+        if cooling.is_some() {
+            return Err(ServerError::Conflict("link_cooldown".into()));
+        }
+
         let record = match User::by_youtube(channel_id.clone(), transaction)? {
             Some(mut user) => {
                 let before = user.clone();
@@ -344,6 +359,7 @@ pub async fn link_channel(
                     .source(source)
             }
         };
+        link_cooldown::record_linked_at(discord_id, now, transaction)?;
         Ok(((), vec![record]))
     })
     .await
