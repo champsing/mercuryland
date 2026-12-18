@@ -11,52 +11,41 @@ async fn main() -> Result<(), ServerError> {
 
     println!("======== server starting! ========");
 
-    // 使用 tokio::spawn 建立並行任務
-    let webpage_task = tokio::spawn(async {
+    // 每個任務各自監督：不論是回傳錯誤還是意外正常結束，都記錄並在 60 秒後重啟。
+    // 只有 Ctrl+C 會讓主程序結束（程序結束時 tokio runtime 會收掉所有任務）。
+    let _webpage_task = tokio::spawn(async {
         loop {
             match webpage::run().await {
-                Ok(()) => break, // 收到停機訊號，優雅退出
-                Err(err) => {
-                    log::error!("restarting, webpage failed: {:?}", err);
-                    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-                }
+                Ok(()) => log::info!("restarting, webpage task finished"),
+                Err(err) => log::error!("restarting, webpage failed: {:?}", err),
             }
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
         }
     });
 
-    let discord_task = tokio::spawn(async {
+    let _discord_task = tokio::spawn(async {
         loop {
             match discord::run().await {
-                Ok(()) => break,
-                Err(err) => {
-                    log::error!("restarting, discord bot failed: {:?}", err);
-                    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-                }
+                Ok(()) => log::info!("restarting, discord bot task finished"),
+                Err(err) => log::error!("restarting, discord bot failed: {:?}", err),
             }
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
         }
     });
 
-    let youtube_task = tokio::spawn(async {
+    let _youtube_task = tokio::spawn(async {
         loop {
             match youtube::run().await {
-                Ok(()) => break,
-                Err(err) => {
-                    log::error!("restarting, youtube bot failed: {:?}", err);
-                    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-                }
+                Ok(()) => log::info!("restarting, youtube task finished"),
+                Err(err) => log::error!("restarting, youtube bot failed: {:?}", err),
             }
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
         }
     });
 
-    // 等待所有任務完成，或監聽主進程的 Ctrl+C
-    tokio::select! {
-        _ = webpage_task => log::info!("Webpage task finished"),
-        _ = discord_task => log::info!("Discord task finished"),
-        _ = youtube_task => log::info!("Youtube task finished"),
-        _ = signal::ctrl_c() => {
-            println!("\n======== Received Ctrl+C, shutting down... ========");
-        }
-    }
+    signal::ctrl_c().await.ok();
+
+    println!("\n======== Received Ctrl+C, shutting down... ========");
 
     println!("======== server stopped! ========");
     Ok(())
