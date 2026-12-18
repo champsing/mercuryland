@@ -1,5 +1,5 @@
 use super::{
-    Claims, PRIVATE_KEY,
+    Claims, PRIVATE_KEY, SESSION_DURATION_SECS, YoutubeConnection,
     link::{link_channel, link_result_redirect, redirect_response, take_link_intent},
 };
 use crate::{
@@ -68,7 +68,9 @@ fn authorize_url(config: &DiscordOAuthConfig, state: &str) -> Result<String, Str
         &[
             ("response_type", "code"),
             ("client_id", config.client_id.as_str()),
-            ("scope", "identify"),
+            // `connections` lets the login callback embed the YouTube binding
+            // in the JWT claims, in addition to serving the link flow.
+            ("scope", "identify connections"),
             ("state", state),
             ("redirect_uri", config.redirect_uri.as_str()),
         ],
@@ -122,8 +124,19 @@ struct TokenResponse {
 }
 
 #[derive(Debug, Deserialize)]
-struct UserResponse {
+struct DiscordUserPayload {
     id: String,
+    #[serde(default)]
+    username: String,
+    avatar: Option<String>,
+}
+
+/// The Discord identity embedded in the login JWT claims.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DiscordUser {
+    pub id: u64,
+    pub username: String,
+    pub avatar: Option<String>,
 }
 
 async fn exchange_code(config: &DiscordOAuthConfig, code: &str) -> Result<String, String> {
@@ -157,7 +170,25 @@ async fn exchange_code(config: &DiscordOAuthConfig, code: &str) -> Result<String
     Ok(token.access_token)
 }
 
-async fn fetch_discord_id(access_token: &str) -> Result<u64, String> {
+/// Parse the Discord `users/@me` payload into a [`DiscordUser`].
+///
+/// The snowflake `id` is a JSON string and must fit into `u64`; `avatar` is
+/// the avatar hash or `null` when the account uses the default avatar.
+fn parse_discord_user(payload: &str) -> Result<DiscordUser, String> {
+    let user: DiscordUserPayload = serde_json::from_str(payload)
+        .map_err(|err| format!("Discord user response invalid JSON: {err}"))?;
+    let id = user
+        .id
+        .parse::<u64>()
+        .map_err(|err| format!("Discord user id invalid: {err}"))?;
+    Ok(DiscordUser {
+        id,
+        username: user.username,
+        avatar: user.avatar,
+    })
+}
+
+async fn fetch_discord_user(access_token: &str) -> Result<DiscordUser, String> {
     let response = reqwest::Client::new()
         .get(DISCORD_USER_URL)
         .bearer_auth(access_token)
@@ -174,11 +205,7 @@ async fn fetch_discord_id(access_token: &str) -> Result<u64, String> {
         return Err(format!("Discord user endpoint returned {status}: {body}"));
     }
 
-    let user: UserResponse = serde_json::from_str(&body)
-        .map_err(|err| format!("Discord user response invalid JSON: {err}"))?;
-    user.id
-        .parse::<u64>()
-        .map_err(|err| format!("Discord user id invalid: {err}"))
+    parse_discord_user(&body)
 }
 
 #[derive(Debug, Deserialize)]
@@ -280,29 +307,46 @@ async fn login_callback(
         }
     };
 
-    let discord_id = match fetch_discord_id(&access_token).await {
-        Ok(id) => id,
+    let user = match fetch_discord_user(&access_token).await {
+        Ok(user) => user,
         Err(err) => {
             log::error!("Discord OAuth user fetch failed: {err}");
             return Ok(HttpResponse::BadGateway().body("無法取得 Discord 使用者資訊"));
         }
     };
 
+    // Read the YouTube binding for the personalization claims. A failed or
+    // missing connections lookup must not block the login itself.
+    let youtube = match fetch_youtube_connection(&access_token).await {
+        Ok(Some(connection)) => Some(YoutubeConnection {
+            id: connection.id,
+            name: connection.name,
+        }),
+        Ok(None) => None,
+        Err(err) => {
+            log::warn!("Discord OAuth connections fetch failed during login: {err}");
+            None
+        }
+    };
+
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
-    let admin = CONFIG.discord.admin.contains(&discord_id);
+    let admin = CONFIG.discord.admin.contains(&user.id);
     let claims = Claims {
         iat: now,
-        exp: now + 3600,
-        discord_id,
+        exp: now + SESSION_DURATION_SECS,
+        discord_id: user.id,
         admin,
+        username: user.username,
+        avatar: user.avatar,
+        youtube,
     };
     let token = claims.clone().sign_with_key(&*PRIVATE_KEY)?;
 
     let peer_ip = req.peer_addr().map(|addr| addr.ip().to_string());
     let actor = if admin {
-        Actor::admin(discord_id)
+        Actor::admin(user.id)
     } else {
-        Actor::discord(discord_id)
+        Actor::discord(user.id)
     };
     audit::record(
         AuditRecord::new(Category::Auth, actor, "auth.login")
@@ -310,6 +354,7 @@ async fn login_callback(
             .extra(json!({
                 "via": "discord_oauth",
                 "admin": admin,
+                "youtube_linked": claims.youtube.is_some(),
                 "peer_ip": peer_ip,
             })),
     );
@@ -384,6 +429,14 @@ async fn link_callback(
             "ok",
             &[("channel", connection.id.as_str())],
         ),
+        Err(ServerError::Conflict(_)) => {
+            log::info!("Discord link blocked by the binding cooldown for discord {discord_id}");
+            link_result_redirect(
+                config.web_origin.as_str(),
+                "error",
+                &[("reason", "cooldown")],
+            )
+        }
         Err(err) => {
             log::error!(
                 "Discord link failed to bind channel {}: {err}",
@@ -439,6 +492,37 @@ mod tests {
     #[test]
     fn find_youtube_connection_rejects_malformed_payload() {
         assert!(find_youtube_connection("not json").is_err());
+    }
+
+    #[test]
+    fn parse_discord_user_extracts_id_username_and_avatar() {
+        let user = parse_discord_user(
+            r#"{"id":"2799128311044255024","username":"惡靈Oreki","avatar":"a_hash","global_name":null}"#,
+        )
+        .expect("payload should parse");
+        assert_eq!(user.id, 2_799_128_311_044_255_024);
+        assert_eq!(user.username, "惡靈Oreki");
+        assert_eq!(user.avatar.as_deref(), Some("a_hash"));
+    }
+
+    #[test]
+    fn parse_discord_user_accepts_null_avatar_and_missing_username() {
+        let user = parse_discord_user(r#"{"id":"12345","username":"someone","avatar":null}"#)
+            .expect("payload should parse");
+        assert_eq!(user.id, 12_345);
+        assert_eq!(user.avatar, None);
+
+        let minimal = parse_discord_user(r#"{"id":"67890"}"#).expect("payload should parse");
+        assert_eq!(minimal.id, 67_890);
+        assert_eq!(minimal.username, "");
+        assert_eq!(minimal.avatar, None);
+    }
+
+    #[test]
+    fn parse_discord_user_rejects_malformed_payload_and_bad_id() {
+        assert!(parse_discord_user("not json").is_err());
+        assert!(parse_discord_user(r#"{"id":"not-a-snowflake"}"#).is_err());
+        assert!(parse_discord_user(r#"{"id":"-1"}"#).is_err());
     }
 
     #[test]
@@ -509,7 +593,10 @@ mod tests {
             params.get("client_id").map(String::as_str),
             Some("1234567890")
         );
-        assert_eq!(params.get("scope").map(String::as_str), Some("identify"));
+        assert_eq!(
+            params.get("scope").map(String::as_str),
+            Some("identify connections")
+        );
         assert_eq!(params.get("state").map(String::as_str), Some("abc123"));
         assert_eq!(
             params.get("redirect_uri").map(String::as_str),

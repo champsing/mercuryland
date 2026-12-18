@@ -124,7 +124,7 @@
 | 引擎     | SQLite，單一檔案 `data/sqlite.db`                             |
 | 連線設定 | `journal_mode=WAL`、`synchronous=NORMAL`、`busy_timeout=5000` |
 | 連線池   | r2d2，最大 10 條連線；另有未關閉連線的除錯追蹤                |
-| 版本管理 | `PRAGMA user_version`，目前 **v13**；依序套用 13 個遷移       |
+| 版本管理 | `PRAGMA user_version`，目前 **v14**；依序套用 14 個遷移       |
 | 約束     | 已開啟 `PRAGMA foreign_keys=ON`；目前尚無 FOREIGN KEY 宣告    |
 
 ---
@@ -223,24 +223,25 @@
 
 ## 前端頁面
 
-| 路由              | 頁面        | 說明                                                                         |
-| ----------------- | ----------- | ---------------------------------------------------------------------------- |
-| `/`               | Welcome     | 五張投影片的歡迎頁                                                           |
-| `/server`         | Server      | 加入伺服／法規與資料／地圖檔                                                 |
-| `/vod`            | VOD         | 直播隨選、TAG 篩選與時數計算                                                 |
-| `/penalty`        | Penalty     | 列表／統計／圖例                                                             |
-| `/contact`        | Contact     | 聯絡我們                                                                     |
-| `/wheel`          | Wheel       | 加權幸運轉盤                                                                 |
-| `/tos`            | ToS         | 服務條款                                                                     |
-| `/privacy`        | Privacy     | 隱私權政策                                                                   |
-| `/leaderboard`    | Leaderboard | 水星幣排行與前三名頒獎台                                                     |
-| `/link`           | LinkPage    | 連結 YouTube 頻道：選擇 Discord `connections` 或 Google OAuth 授權（需登入） |
-| `/link/result`    | LinkResult  | OAuth 連結結果頁（成功顯示頻道 ID，失敗顯示對應訊息）                        |
-| `/settings`       | Setting     | 管理員設定（導覽列僅在登入後顯示）                                           |
-| `/settings/audit` | Audit       | 稽核紀錄頁，管理員，從設定頁的按鈕進入，不在主導覽列                         |
-| 其他路徑          | NotFound    | `/:pathMatch(.*)*` 的 404 頁面                                               |
+| 路由              | 頁面        | 說明                                                                                                        |
+| ----------------- | ----------- | ----------------------------------------------------------------------------------------------------------- |
+| `/`               | Welcome     | 五張投影片的歡迎頁                                                                                          |
+| `/server`         | Server      | 加入伺服／法規與資料／地圖檔                                                                                |
+| `/vod`            | VOD         | 直播隨選、TAG 篩選與時數計算                                                                                |
+| `/penalty`        | Penalty     | 列表／統計／圖例                                                                                            |
+| `/contact`        | Contact     | 聯絡我們                                                                                                    |
+| `/wheel`          | Wheel       | 加權幸運轉盤                                                                                                |
+| `/tos`            | ToS         | 服務條款                                                                                                    |
+| `/privacy`        | Privacy     | 隱私權政策                                                                                                  |
+| `/leaderboard`    | Leaderboard | 水星幣排行與前三名頒獎台                                                                                    |
+| `/profile`        | Profile     | 個人頁：Discord 頭像、名稱、管理員標記與 YouTube 連結狀態（需登入）                                         |
+| `/link`           | LinkPage    | 連結 YouTube 頻道：依登入時的 `youtube` claim 自動分流 Discord `connections` 或 Google OAuth 授權（需登入） |
+| `/link/result`    | LinkResult  | OAuth 連結結果頁（成功顯示頻道 ID，失敗顯示對應訊息）                                                       |
+| `/settings`       | Setting     | 管理員設定（導覽列僅對管理員顯示）                                                                          |
+| `/settings/audit` | Audit       | 稽核紀錄頁，管理員，從設定頁的按鈕進入，不在主導覽列                                                        |
+| 其他路徑          | NotFound    | `/:pathMatch(.*)*` 的 404 頁面                                                                              |
 
-> 路由定義在 `web/router.ts`，共 14 個頁面路由，另有 `/setting` → `/settings` 的重新導向與 1 個 catch-all。
+> 路由定義在 `web/router.ts`，共 15 個頁面路由，另有 `/setting` → `/settings` 的重新導向與 1 個 catch-all。
 
 ---
 
@@ -262,7 +263,7 @@
 | GET  | `/v1/auth/discord/start`    | 產生一次性 state 並導向 Discord OAuth2 授權頁                                                           | 公開 |
 | GET  | `/v1/auth/discord/callback` | 以授權碼換取 Discord 身分：state 對應登入流程時簽發 JWT 並導回前端；對應連結流程時改為綁定 YouTube 頻道 | 公開 |
 | POST | `/v1/auth/login`            | 以 Discord `/auth` 驗證碼換取 JWT（舊版備用流程）                                                       | 公開 |
-| POST | `/v1/auth/tick`             | JWT 續期（新的 1 小時有效期，重新計算 `admin` claim）                                                   | 公開 |
+| POST | `/v1/auth/tick`             | JWT 續期（新的 24 小時有效期，重新計算 `admin` claim）                                                  | 公開 |
 | POST | `/v1/auth/logout`           | 撤銷 JWT（記憶體內登出）                                                                                | 公開 |
 
 ### 頻道連結
@@ -274,7 +275,7 @@
 | GET  | `/v1/auth/google/listener/status` | 回傳 `{"authorized_at": ...}`：上次寫入 `data/youtube.secret` 的檔案時間（RFC 3339），尚未授權時為 `null`                                                                      | 管理員     |
 | GET  | `/v1/auth/google/callback`        | Google OAuth2 回呼：state 對應 link intent 時綁定該 Google 帳號旗下的 YouTube 頻道；對應 listener state 時將 refresh token 寫入 `data/youtube.secret`；302 導回 `/link/result` | 公開       |
 
-> 兩條連結路徑（Discord `connections` scope 與 Google `youtube.readonly` scope）最後都走同一個綁定服務，成功或失敗都會導向前端 `/link/result` 頁面。監聽器授權也共用同一個 Google callback，成功時導向 `?status=ok&listener=1`。
+> 兩條連結路徑（Discord `connections` scope 與 Google `youtube.readonly` scope）最後都走同一個綁定服務，成功或失敗都會導向前端 `/link/result` 頁面。綁定成功時會寫入 `link_cooldown`，同一個 Discord 帳號 2 小時內不能再綁定（解綁也一樣）；冷卻中會導向 `?status=error&reason=cooldown`。監聽器授權也共用同一個 Google callback，成功時導向 `?status=ok&listener=1`。
 
 ### 轉盤
 
@@ -336,32 +337,32 @@
 
 機器人以 poise / serenity 實作，使用全域斜線指令，指令描述與回應皆為繁體中文。共有 10 個頂層指令、20 個含子指令。
 
-| 指令                 | 說明                                                                                                                                                            |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/auth`              | （管理）產生 8 碼英數驗證碼（舊版登入備用，30 分鐘內有效、單次使用）                                                                                            |
-| `/coin`              | 查詢自己或指定 YouTube 頻道的水星幣餘額                                                                                                                         |
-| `/give`              | （管理）給予或扣除指定使用者的水星幣                                                                                                                            |
-| `/link`              | 連結 Discord 與 YouTube 頻道；未連結時以 ephemeral（僅自己可見）訊息回覆兩條 OAuth 授權連結（Discord `connections` 或 Google），不再使用 Device Flow 私訊驗證碼 |
-| `/unlink`            | 解除 Discord 與 YouTube 頻道連結                                                                                                                                |
-| `/help`              | 顯示指令教學                                                                                                                                                    |
-| `/refund close`      | （管理）關閉退款討論串                                                                                                                                          |
-| `/refund reopen`     | （管理）重新開啟退款討論串                                                                                                                                      |
-| `/purchase booster`  | 購買懲罰加倍卡（等級 2–9 + 懲罰內容），公告於水星幣頻道                                                                                                         |
-| `/purchase overtime` | 購買加班台時數（小時 + 留言），每小時 1000 水星幣                                                                                                               |
-| `/vote nominate`     | 提名投票選項                                                                                                                                                    |
-| `/vote revoke`       | 撤回提名                                                                                                                                                        |
-| `/vote deadline`     | 設定投票截止時間                                                                                                                                                |
-| `/vote conclude`     | 結算投票結果                                                                                                                                                    |
-| `/vote clear`        | 清除投票資料                                                                                                                                                    |
-| `/anonymous create`  | **已停用**（匿名頻道功能不再載入 Discord bot）                                                                                                                  |
+| 指令                 | 說明                                                                                                                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/auth`              | （管理）產生 8 碼英數驗證碼（舊版登入備用，30 分鐘內有效、單次使用）                                                                                                                  |
+| `/coin`              | 查詢自己或指定 YouTube 頻道的水星幣餘額                                                                                                                                               |
+| `/give`              | （管理）給予或扣除指定使用者的水星幣                                                                                                                                                  |
+| `/link`              | 連結 Discord 與 YouTube 頻道；未連結時以 ephemeral（僅自己可見）訊息回覆兩條 OAuth 授權連結（Discord `connections` 或 Google），冷卻中則提示剩餘時間，不再使用 Device Flow 私訊驗證碼 |
+| `/unlink`            | 解除 Discord 與 YouTube 頻道連結                                                                                                                                                      |
+| `/help`              | 顯示指令教學                                                                                                                                                                          |
+| `/refund close`      | （管理）關閉退款討論串                                                                                                                                                                |
+| `/refund reopen`     | （管理）重新開啟退款討論串                                                                                                                                                            |
+| `/purchase booster`  | 購買懲罰加倍卡（等級 2–9 + 懲罰內容），公告於水星幣頻道                                                                                                                               |
+| `/purchase overtime` | 購買加班台時數（小時 + 留言），每小時 1000 水星幣                                                                                                                                     |
+| `/vote nominate`     | 提名投票選項                                                                                                                                                                          |
+| `/vote revoke`       | 撤回提名                                                                                                                                                                              |
+| `/vote deadline`     | 設定投票截止時間                                                                                                                                                                      |
+| `/vote conclude`     | 結算投票結果                                                                                                                                                                          |
+| `/vote clear`        | 清除投票資料                                                                                                                                                                          |
+| `/anonymous create`  | **已停用**（匿名頻道功能不再載入 Discord bot）                                                                                                                                        |
 
-> `/link` 有 2 小時的使用冷卻。YouTube 聊天室也支援文字指令 `/purchase booster <等級> <內容>`，由監聽器直接處理。
+> `/link` 指令本身不再有 poise 冷卻，改由伺服器端擋：綁定成功時寫入 `link_cooldown`，同一個 Discord 帳號 2 小時內不能再綁定（解綁也一樣），冷卻中會以 ephemeral 訊息提示剩餘時間。YouTube 聊天室也支援文字指令 `/purchase booster <等級> <內容>`，由監聽器直接處理。
 
 ---
 
 ## 資料庫結構
 
-Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v13）管理；啟動時比對 `PRAGMA user_version`，自動執行尚未套用的版本。連線已開啟 `PRAGMA foreign_keys=ON`，但目前沒有實際的 FOREIGN KEY 宣告。
+Schema 由 `src/database/migration/` 中的 **14 個已套用遷移**（v1 → v14）管理；啟動時比對 `PRAGMA user_version`，自動執行尚未套用的版本。連線已開啟 `PRAGMA foreign_keys=ON`，但目前沒有實際的 FOREIGN KEY 宣告。
 
 ### user（使用者與水星幣）
 
@@ -373,6 +374,13 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 | `display`    | TEXT     | NOT NULL                  | 顯示名稱                      |
 | `coin`       | INTEGER  | NOT NULL                  | 水星幣餘額                    |
 | `updated_at` | DATETIME | NOT NULL                  | 最後更新時間                  |
+
+### link_cooldown（連結冷卻）
+
+| 欄位             | 型別     | 限制        | 說明                            |
+| ---------------- | -------- | ----------- | ------------------------------- |
+| `discord_id`     | BIGINT   | PRIMARY KEY | Discord 使用者 ID               |
+| `last_linked_at` | DATETIME | NOT NULL    | 上次成功綁定 YouTube 頻道的時間 |
 
 ### video（VOD 檔案庫）
 
@@ -478,9 +486,9 @@ Schema 由 `src/database/migration/` 中的 **13 個已套用遷移**（v1 → v
 
 本專案使用 Discord OAuth2（Authorization Code Flow）登入：
 
-1. 前端點擊「使用 Discord 登入」，導向 `GET /v1/auth/discord/start`。後端產生一次性 `state`（32 bytes 隨機 hex，10 分鐘有效、單次使用），並以 302 導向 Discord OAuth2 授權頁（`scope=identify`）。
-2. Discord 導回 `GET /v1/auth/discord/callback?code=&state=`。後端驗證並消耗 state（無效或過期回 403），以授權碼向 Discord 換取 `access_token`，再取得 Discord 使用者 ID。
-3. 後端依 `data/config.json` 的 `discord.admin` 清單計算 `admin` claim，以 **HMAC-SHA256** 簽發有效期 1 小時的 JWT（含 `iat`、`exp`、`discord_id`、`admin`），寫入 `auth.login` 稽核紀錄，並 302 導向 `{WEB_ORIGIN}/auth/callback#token=<jwt>`。
+1. 前端點擊「使用 Discord 登入」，導向 `GET /v1/auth/discord/start`。後端產生一次性 `state`（32 bytes 隨機 hex，10 分鐘有效、單次使用），並以 302 導向 Discord OAuth2 授權頁（`scope=identify connections`）。
+2. Discord 導回 `GET /v1/auth/discord/callback?code=&state=`。後端驗證並消耗 state（無效或過期回 403），以授權碼向 Discord 換取 `access_token`，再取得 Discord 使用者資訊（ID、名稱、頭像）與 YouTube connection。
+3. 後端依 `data/config.json` 的 `discord.admin` 清單計算 `admin` claim，以 **HMAC-SHA256** 簽發有效期 24 小時的 JWT（含 `iat`、`exp`、`discord_id`、`admin`，以及登入時取得的 `username`、`avatar`、`youtube` 個人化 claims），寫入 `auth.login` 稽核紀錄，並 302 導向 `{WEB_ORIGIN}/auth/callback#token=<jwt>`。
 4. 前端 `DiscordCallback.vue` 從 URL fragment 讀取 token，存入 `localStorage`、呼叫 `POST /v1/auth/tick` 驗證、設定登入狀態後返回首頁。
 5. `Login.vue` 每 10 分鐘呼叫 `POST /v1/auth/tick` 續期；續期時 `admin` 會依 `CONFIG.discord.admin` 重新計算，而不是沿用舊 token 的值。
 6. axios 攔截器會替非白名單請求加上 `Authorization: Bearer <token>`。
@@ -499,6 +507,8 @@ Discord 帳號與 YouTube 頻道的綁定已從 Device Flow（驗證碼）改為
 2. **透過 Google 授權**：前端呼叫 `POST /v1/link/start`（`provider: "google"`），取得導向 Google 帳號登入頁的網址（`scope=https://www.googleapis.com/auth/youtube.readonly`；client 設定沿用 `YOUTUBE_TOKEN`，回呼網址來自 `GOOGLE_OAUTH_REDIRECT_URI`）。callback 時後端呼叫 `GET /youtube/v3/channels?part=snippet&mine=true` 取得該帳號旗下的頻道完成綁定。
 
 Discord 的 `/link` 指令不再私訊 Device Flow 驗證碼，改為直接回覆上述兩條授權連結（ephemeral 訊息，各綁定一組 link intent）。無論從網頁或 Discord 進入，結果都會導向前端 `/link/result` 頁面（成功顯示頻道 ID；失敗依 `reason` 顯示對應訊息）。
+
+**綁定冷卻**：綁定成功時，共用的綁定服務會在同一個交易內把綁定時間寫入 `link_cooldown`；同一個 Discord 帳號 2 小時內不能再綁定，解除連結後重新綁定也一樣。冷卻中呼叫綁定服務會回傳 `ServerError::Conflict("link_cooldown")`，不寫任何資料、不寫稽核紀錄；OAuth callback 將其導向 `/link/result?status=error&reason=cooldown`。`/link` 指令在開頭查詢冷卻，冷卻中直接以 ephemeral 訊息提示剩餘時間（不再使用 poise cooldown）。
 
 ### 授權 YouTube 監聽器
 
@@ -599,7 +609,7 @@ npm run format         # Prettier（tabWidth 4）
 
 - 使用各模組內的 `#[cfg(test)]` 單元測試。
 - 執行 `cargo test`。
-- 測試涵蓋資料庫遷移（從空白資料庫遷移到 v13、跳過已是最新版本、拒絕未來版本）、水星幣規則、JWT 驗證、設定存取、YouTube 直播 ID 解析等。
+- 測試涵蓋資料庫遷移（從空白資料庫遷移到 v14、跳過已是最新版本、拒絕未來版本）、水星幣規則、JWT 驗證、設定存取、YouTube 直播 ID 解析等。
 
 ### 前端
 
@@ -613,7 +623,7 @@ npx vue-tsc --noEmit
 npm run format:check
 ```
 
-目前共有 **18 個測試檔、193 個測試**。
+目前共有 **19 個測試檔、212 個測試**。
 
 > `check.yml` 目前執行 Rust 測試、格式檢查、前端型別檢查與建置；**尚未**執行 `npm test`。送出 PR 前請在本機手動跑一次。
 
@@ -769,7 +779,7 @@ compose 片段：
 
 ### 登入與登出
 
-- Web JWT 帶有 Discord 使用者 ID（`discord_id`）與 `admin` boolean claim；所有管理員 API 只接受 `admin: true` 的 token，`/v1/auth/tick` 續期時會依 `discord.admin` 重新計算 `admin`。
+- Web JWT 帶有 Discord 使用者 ID（`discord_id`）、`admin` boolean claim，以及登入時取得的 `username`、`avatar`、`youtube` 個人化 claims；所有管理員 API 只接受 `admin: true` 的 token，`/v1/auth/tick` 續期時會依 `discord.admin` 重新計算 `admin`。
 - Discord OAuth2 登入會寫入 `auth.login`（`extra.via = "discord_oauth"`、`extra.admin`、`extra.peer_ip`）；舊版驗證碼登入亦寫入 `auth.login`。
 - `POST /v1/auth/logout` 會在記憶體中撤銷 token 並寫入 `auth.logout`；撤銷表在伺服器重啟後清空。
 - 直接關閉分頁或 token 自然到期**不會**產生登出稽核紀錄。
@@ -835,7 +845,7 @@ mercuryland/
 │   ├── youtube/                      # 直播偵測與聊天室監聽
 │   ├── coin/                         # 水星幣規則與聊天室指令
 │   └── database/                     # SQLite 存取層
-│       └── migration/                # v1 → v13 的 13 個已套用遷移
+│       └── migration/                # v1 → v14 的 14 個已套用遷移
 ├── styles/                           # style.css、va-modal-glass.css、welcome-animations.css
 ├── public/                           # 圖示、歡迎頁圖片、音效、Google 驗證與 .well-known
 ├── data/                             # 執行期資料（sqlite.db、config.json、youtube.secret）

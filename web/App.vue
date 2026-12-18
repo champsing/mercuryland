@@ -42,72 +42,83 @@ const footerCopyrightHeight = computed(() => {
 provide(APP_FOOTER_HEIGHT, footerHeight);
 provide(APP_FOOTER_COPYRIGHT_HEIGHT, footerCopyrightHeight);
 
-const baseTabs = [
+type NavTab = { path: string; label: string; requiresAdmin?: boolean };
+
+const baseTabs: NavTab[] = [
     { path: "/server", label: "水星伺服器" },
     { path: "/vod", label: "直播隨選" },
     { path: "/penalty", label: "直播懲罰" },
     { path: "/wheel", label: "幸運轉盤" },
     { path: "/leaderboard", label: "水星排行" },
     { path: "/contact", label: "聯絡我們" },
-    { path: "/settings", label: "系統設定", requiresAuth: true },
+    // 非管理員也能登入後，設定頁籤僅對管理員顯示。
+    { path: "/settings", label: "系統設定", requiresAdmin: true },
 ];
 
 const tabs = computed(() =>
-    baseTabs.filter((tab) => !tab.requiresAuth || authState.isAuthenticated),
+    baseTabs.filter(
+        (tab) =>
+            !tab.requiresAdmin ||
+            (authState.isAuthenticated && authState.admin),
+    ),
 );
 
 const isMenuOpen = ref(false);
 const dropdownRef = ref<HTMLElement | null>(null);
 const menuTriggerRef = ref<HTMLButtonElement | null>(null);
+const isUserMenuOpen = ref(false);
+const userMenuRef = ref<HTMLElement | null>(null);
+const userMenuTriggerRef = ref<HTMLButtonElement | null>(null);
 const loginRef = ref<InstanceType<typeof Login> | null>(null);
 
 function toggleMenu() {
     isMenuOpen.value = !isMenuOpen.value;
+    if (isMenuOpen.value) closeUserMenu();
 }
 
 function closeMenu() {
     isMenuOpen.value = false;
 }
 
+function toggleUserMenu() {
+    isUserMenuOpen.value = !isUserMenuOpen.value;
+    if (isUserMenuOpen.value) closeMenu();
+}
+
+function closeUserMenu() {
+    isUserMenuOpen.value = false;
+}
+
 function onClickOutside(event: MouseEvent) {
-    if (!dropdownRef.value) return;
     const target = event.target as Node;
-    if (!dropdownRef.value.contains(target)) {
+    if (dropdownRef.value?.contains(target) === false) {
         closeMenu();
+    }
+    if (userMenuRef.value?.contains(target) === false) {
+        closeUserMenu();
     }
 }
 
-// The disclosure keeps keyboard focus on the trigger and its links while it is
+// The disclosures keep keyboard focus on the trigger and their links while
 // open, so Tab never wanders into the page behind the menu.
-function focusableInMenu(): HTMLElement[] {
-    if (!dropdownRef.value) return [];
+function focusableIn(container: HTMLElement | null): HTMLElement[] {
+    if (!container) return [];
     return Array.from(
-        dropdownRef.value.querySelectorAll<HTMLElement>(
+        container.querySelectorAll<HTMLElement>(
             "button:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])",
         ),
     );
 }
 
-function onDocumentKeydown(event: KeyboardEvent) {
-    if (!isMenuOpen.value) return;
-
-    if (event.key === "Escape") {
-        event.preventDefault();
-        closeMenu();
-        menuTriggerRef.value?.focus();
-        return;
-    }
-
-    if (event.key !== "Tab") return;
-
-    const focusables = focusableInMenu();
+function trapTabIn(event: KeyboardEvent, container: HTMLElement | null) {
+    const focusables = focusableIn(container);
     if (focusables.length === 0) return;
 
     const first = focusables[0];
     const last = focusables[focusables.length - 1];
     const active = document.activeElement as HTMLElement | null;
 
-    if (!active || !dropdownRef.value?.contains(active)) {
+    if (!active || !container?.contains(active)) {
         event.preventDefault();
         (event.shiftKey ? last : first).focus();
         return;
@@ -122,13 +133,38 @@ function onDocumentKeydown(event: KeyboardEvent) {
     }
 }
 
+function onDocumentKeydown(event: KeyboardEvent) {
+    if (event.key === "Escape") {
+        if (isMenuOpen.value) {
+            event.preventDefault();
+            closeMenu();
+            menuTriggerRef.value?.focus();
+        } else if (isUserMenuOpen.value) {
+            event.preventDefault();
+            closeUserMenu();
+            userMenuTriggerRef.value?.focus();
+        }
+        return;
+    }
+
+    if (event.key !== "Tab") return;
+
+    if (isMenuOpen.value) {
+        trapTabIn(event, dropdownRef.value);
+    } else if (isUserMenuOpen.value) {
+        trapTabIn(event, userMenuRef.value);
+    }
+}
+
 function triggerLogin() {
     closeMenu();
+    closeUserMenu();
     loginRef.value?.openLoginModal();
 }
 
 function triggerLogout() {
     closeMenu();
+    closeUserMenu();
     loginRef.value?.openLogoutModal();
 }
 
@@ -203,7 +239,7 @@ onBeforeUnmount(() => {
                             class="px-4 py-2 text-left text-base text-zinc-200 hover:bg-zinc-800"
                             @click="triggerLogout"
                         >
-                            結束管理
+                            登出
                         </button>
                         <button
                             v-else
@@ -211,7 +247,7 @@ onBeforeUnmount(() => {
                             class="px-4 py-2 text-left text-base text-zinc-200 hover:bg-zinc-800"
                             @click="triggerLogin"
                         >
-                            開啟管理
+                            登入
                         </button>
                     </nav>
                 </div>
@@ -242,24 +278,61 @@ onBeforeUnmount(() => {
             </nav>
 
             <button
+                v-if="!authState.isAuthenticated"
                 type="button"
-                class="pointer-events-auto hidden items-center gap-1.5 whitespace-nowrap rounded-full border px-4 py-2 text-sm font-bold shadow-lg backdrop-blur-md transition-all lg:inline-flex"
-                :class="
-                    authState.isAuthenticated
-                        ? 'border-rose-400/30 bg-rose-400/10 text-rose-200 hover:border-rose-300/50 hover:bg-rose-400/15'
-                        : 'border-amber-300/30 bg-amber-300/10 text-amber-200 hover:border-amber-200/60 hover:bg-amber-300/15'
-                "
-                @click="
-                    authState.isAuthenticated ? triggerLogout() : triggerLogin()
-                "
+                class="pointer-events-auto hidden items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-300/30 bg-amber-300/10 px-4 py-2 text-sm font-bold text-amber-200 shadow-lg backdrop-blur-md transition-all hover:border-amber-200/60 hover:bg-amber-300/15 lg:inline-flex"
+                @click="triggerLogin"
             >
-                <VaIcon
-                    name="admin_panel_settings"
-                    size="small"
-                    aria-hidden="true"
-                />
-                {{ authState.isAuthenticated ? "結束管理" : "開啟管理" }}
+                <VaIcon name="login" size="small" aria-hidden="true" />
+                登入
             </button>
+
+            <div v-else ref="userMenuRef" class="relative pointer-events-auto">
+                <button
+                    ref="userMenuTriggerRef"
+                    type="button"
+                    class="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10 shadow-lg transition-all hover:border-white/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60"
+                    aria-label="開啟使用者選單"
+                    :aria-expanded="isUserMenuOpen"
+                    aria-controls="app-user-menu"
+                    @click.stop="toggleUserMenu"
+                >
+                    <img
+                        v-if="authState.avatarUrl"
+                        :src="authState.avatarUrl"
+                        class="h-9 w-9 rounded-full object-cover"
+                        alt=""
+                    />
+                    <img
+                        v-else
+                        src="/images/icon.webp"
+                        class="h-9 w-9 rounded-full"
+                        alt=""
+                    />
+                </button>
+                <div
+                    v-show="isUserMenuOpen"
+                    id="app-user-menu"
+                    class="absolute right-0 mt-3 w-48 max-w-[calc(100vw-2rem)] rounded-md border border-zinc-700 bg-zinc-900 py-2 shadow-lg"
+                >
+                    <nav class="flex flex-col" aria-label="使用者選單">
+                        <router-link
+                            to="/profile"
+                            class="px-4 py-2 text-left text-base text-zinc-200 hover:bg-zinc-800"
+                            @click="closeUserMenu"
+                        >
+                            個人頁
+                        </router-link>
+                        <button
+                            type="button"
+                            class="px-4 py-2 text-left text-base text-zinc-200 hover:bg-zinc-800"
+                            @click="triggerLogout"
+                        >
+                            登出
+                        </button>
+                    </nav>
+                </div>
+            </div>
         </div>
     </header>
     <Login ref="loginRef" :render-trigger="false" />

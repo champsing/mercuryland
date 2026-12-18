@@ -18,8 +18,7 @@ use poise::serenity_prelude::{ClientBuilder, GatewayIntents};
 use poise::{self};
 use serenity::all::{CreateMessage, Http, Message};
 use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
-use std::time::Duration;
+use std::sync::Arc;
 
 type Data = ();
 type Context<'a> = poise::Context<'a, Data, ServerError>;
@@ -89,20 +88,12 @@ pub async fn run() -> Result<(), ServerError> {
                 )),
                 description_localizations: HashMap::from([(
                     zh_tw.clone(),
-                    String::from("連結 Discord 帳號至 YouTube 頻道， 2 小時內限用一次"),
+                    String::from("連結 Discord 帳號至 YouTube 頻道"),
                 )]),
                 help_text: Some(format!(
                     "連結您的 Discord 帳號至 YouTube 頻道後，即可直接使用 {} 指令查詢餘額。目前同一 Discord 帳號僅可連結1個 YouTube 頻道。",
                     command_mentions::get("coin").unwrap_or("/coin")
                 )),
-                cooldown_config: RwLock::new(poise::CooldownConfig {
-                    user: Some(Duration::from_secs(60 * 60 * 2)),
-                    global: None,
-                    guild: None,
-                    channel: None,
-                    member: None,
-                    __non_exhaustive: (),
-                }),
                 ..link::link()
             },
             poise::Command {

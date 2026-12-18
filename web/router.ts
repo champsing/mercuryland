@@ -4,6 +4,7 @@ import LinkPage from "@components/link/LinkPage.vue";
 import LinkResult from "@components/link/LinkResult.vue";
 import NotFound from "@components/NotFound.vue";
 import Penalty from "@components/penalty/Penalty.vue";
+import Profile from "@components/profile/Profile.vue";
 import Server from "@components/server/Server.vue";
 import Vod from "@components/vod/Vod.vue";
 import {
@@ -29,6 +30,7 @@ const routes: RouteRecordRaw[] = [
     { path: "/tos", component: ToS },
     { path: "/privacy", component: Privacy },
     { path: "/leaderboard", component: Leaderboard },
+    { path: "/profile", component: Profile },
     // /link/result must be matched before /link so it is not swallowed by it.
     { path: "/link/result", component: LinkResult },
     { path: "/link", component: LinkPage },

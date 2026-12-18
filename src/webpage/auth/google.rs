@@ -318,6 +318,10 @@ async fn link_callback(
             "ok",
             &[("channel", channel_id.as_str())],
         ),
+        Err(ServerError::Conflict(_)) => {
+            log::info!("Google link blocked by the binding cooldown for discord {discord_id}");
+            link_error_redirect("cooldown")
+        }
         Err(err) => {
             log::error!("Google link failed to bind channel {channel_id}: {err}");
             link_error_redirect("link_failed")
