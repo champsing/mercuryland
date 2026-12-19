@@ -1,4 +1,5 @@
 use super::config::CoinConfig;
+use crate::database::coin_transaction::CoinTransaction;
 pub use crate::database::user::User;
 use crate::{
     audit::{self, Actor, AuditRecord, Category},
@@ -6,6 +7,7 @@ use crate::{
     error::ServerError,
 };
 use chrono::{DateTime, TimeDelta, Utc};
+use rusqlite::Transaction;
 use std::{cmp::min, collections::HashMap};
 
 pub struct CoinChatManager {
@@ -54,25 +56,15 @@ impl CoinChatManager {
             let mut connection = get_connection()?;
             let transaction = connection.transaction()?;
 
-            let before = User::by_youtube(author_id, &transaction)?;
-            let user = if let Some(mut user) = before.clone() {
-                user.coin += coin;
-                user.updated_at = now;
-                user.display = author_name.clone();
-                user.update(&transaction)?;
-                user
-            } else {
-                let mut user = User {
-                    id: 0, // Will be set by autoincrement
-                    youtube: author_id.clone(),
-                    discord: None,
-                    coin,
-                    display: author_name.clone(),
-                    updated_at: now,
-                };
-                user.insert(&transaction)?;
-                user
-            };
+            let (user, before) = award_coins(
+                &transaction,
+                author_id,
+                author_name,
+                coin,
+                now,
+                event_type,
+                is_sponsor,
+            )?;
 
             transaction.commit()?;
 
@@ -118,6 +110,69 @@ impl CoinChatManager {
     }
 }
 
+/// Write one live-chat award to the database: upsert the user row, then append
+/// the matching `coin_transaction` ledger row inside the same transaction (the
+/// caller commits). Returns the user after the award and the state before it,
+/// so the caller can build the `coin.earn` audit record after committing.
+fn award_coins(
+    transaction: &Transaction,
+    author_id: &str,
+    author_name: &str,
+    coin: i64,
+    now: DateTime<Utc>,
+    event_type: &str,
+    is_sponsor: bool,
+) -> Result<(User, Option<User>), ServerError> {
+    let before = User::by_youtube(author_id, transaction)?;
+    let user = if let Some(mut user) = before.clone() {
+        user.coin += coin;
+        user.updated_at = now;
+        user.display = author_name.to_string();
+        user.update(transaction)?;
+        user
+    } else {
+        let mut user = User {
+            id: 0, // Will be set by autoincrement
+            youtube: author_id.to_string(),
+            discord: None,
+            coin,
+            display: author_name.to_string(),
+            updated_at: now,
+        };
+        user.insert(transaction)?;
+        user
+    };
+
+    // 交易記錄與 user 更新同一個 transaction；amount/balance/source/extra
+    // 與 coin.earn 稽核完全一致，created_at 與 updated_at 同為 now。
+    if user.id != 0 {
+        let mut coin_transaction = CoinTransaction {
+            id: 0,
+            user_id: user.id,
+            action: String::from("earn"),
+            amount: coin,
+            balance: user.coin,
+            source: String::from("youtube:live_chat"),
+            extra: Some(
+                serde_json::json!({
+                    "event_type": event_type,
+                    "is_sponsor": is_sponsor,
+                })
+                .to_string(),
+            ),
+            created_at: now,
+        };
+        coin_transaction.insert(transaction)?;
+    } else {
+        log::warn!(
+            "skip coin_transaction: user {} has no assigned id",
+            user.youtube
+        );
+    }
+
+    Ok((user, before))
+}
+
 /// Build the audit record for one live-chat coin award.
 fn coin_earn_record(
     user: &User,
@@ -158,7 +213,9 @@ fn is_text_message(event_type: &String) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::database;
     use chrono::TimeDelta;
+    use rusqlite::Connection;
 
     #[test]
     fn spam_detection_blocks_frequent_messages() {
@@ -248,5 +305,69 @@ mod tests {
         assert_eq!(value["source"], "youtube:live_chat");
         assert_eq!(value["extra"]["event_type"], "textMessageEvent");
         assert_eq!(value["extra"]["is_sponsor"], true);
+    }
+
+    #[test]
+    fn award_coins_writes_one_matching_coin_transaction() -> Result<(), ServerError> {
+        let mut conn = Connection::open_in_memory()?;
+        let tran = conn.transaction()?;
+        database::migration::run_migration(&tran)?;
+        tran.commit()?;
+
+        let tran = conn.transaction()?;
+        let now = Utc::now();
+
+        // First message: the user does not exist yet and is inserted.
+        let (user, before) = award_coins(
+            &tran,
+            "channel-ledger",
+            "Display",
+            10,
+            now,
+            "textMessageEvent",
+            false,
+        )?;
+        assert!(before.is_none(), "a new user has no previous state");
+        assert!(
+            user.id != 0,
+            "insert must assign the id before the ledger row"
+        );
+
+        let (rows, total) = CoinTransaction::by_user(user.id, 10, 0, &tran)?;
+        assert_eq!(total, 1, "one award must write exactly one ledger row");
+        assert_eq!(rows[0].user_id, user.id);
+        assert_eq!(rows[0].action, "earn");
+        assert_eq!(rows[0].amount, 10);
+        assert_eq!(rows[0].balance, 10, "balance must be the post-award coin");
+        assert_eq!(rows[0].source, "youtube:live_chat");
+        assert_eq!(rows[0].created_at, now, "created_at matches updated_at");
+        let extra: serde_json::Value =
+            serde_json::from_str(rows[0].extra.as_deref().expect("earn carries extra"))?;
+        assert_eq!(extra["event_type"], "textMessageEvent");
+        assert_eq!(extra["is_sponsor"], false);
+
+        // Second award updates the same user; the newest row carries the new balance.
+        let (user, before) = award_coins(
+            &tran,
+            "channel-ledger",
+            "Display",
+            5,
+            now,
+            "textMessageEvent",
+            true,
+        )?;
+        assert!(before.is_some(), "an existing user has a previous state");
+        assert_eq!(user.coin, 15);
+
+        let (rows, total) = CoinTransaction::by_user(user.id, 10, 0, &tran)?;
+        assert_eq!(total, 2);
+        assert_eq!(rows[0].amount, 5, "rows come back newest first");
+        assert_eq!(rows[0].balance, 15);
+        let extra: serde_json::Value =
+            serde_json::from_str(rows[0].extra.as_deref().expect("earn carries extra"))?;
+        assert_eq!(extra["is_sponsor"], true);
+
+        tran.commit()?;
+        Ok(())
     }
 }

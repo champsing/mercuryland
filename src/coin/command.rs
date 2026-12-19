@@ -1,4 +1,5 @@
 use super::config::CoinConfig;
+use crate::database::coin_transaction::CoinTransaction;
 pub use crate::database::user::User;
 use crate::{
     audit::{self, Actor, AuditRecord, Category},
@@ -51,6 +52,28 @@ impl CoinCommandManager {
                     record.coin -= cost;
                     record.updated_at = now;
                     record.update(&transaction)?;
+
+                    // 交易記錄與 user 更新同一個 transaction；amount/balance/
+                    // source/extra 與 coin.purchase_booster 稽核一致。
+                    let mut coin_transaction = CoinTransaction {
+                        id: 0,
+                        user_id: record.id,
+                        action: String::from("purchase_booster"),
+                        amount: -cost,
+                        balance: record.coin,
+                        source: String::from("youtube:command"),
+                        extra: Some(
+                            serde_json::json!({
+                                "level": level,
+                                "content": content,
+                                "channel_id": channel_coin,
+                                "cost": cost,
+                            })
+                            .to_string(),
+                        ),
+                        created_at: now,
+                    };
+                    coin_transaction.insert(&transaction)?;
 
                     let due = now.checked_add_days(chrono::Days::new(3)).unwrap();
 

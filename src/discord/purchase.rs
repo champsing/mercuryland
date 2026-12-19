@@ -1,7 +1,9 @@
 use crate::audit::{self, Actor, AuditRecord, Category};
 use crate::coin::command::CoinCommandManager;
 use crate::coin::youtube::User;
-use crate::database::{config::Config, get_connection, user::User as CoinUser};
+use crate::database::{
+    coin_transaction::CoinTransaction, config::Config, get_connection, user::User as CoinUser,
+};
 use crate::error::ServerError;
 use chrono::Days;
 use poise::{self, CreateReply};
@@ -98,6 +100,27 @@ pub async fn booster(
         record.coin -= cost;
         record.updated_at = now;
         record.update(&transaction)?;
+
+        // 交易記錄與 user 更新同一個 transaction；amount/balance/source/extra
+        // 與 coin.purchase_booster 稽核一致。
+        let mut coin_transaction = CoinTransaction {
+            id: 0,
+            user_id: record.id,
+            action: String::from("purchase_booster"),
+            amount: -cost,
+            balance: record.coin,
+            source: String::from("discord:/purchase booster"),
+            extra: Some(
+                serde_json::json!({
+                    "amp": amp,
+                    "cost": cost,
+                    "channel_id": channel_coin,
+                })
+                .to_string(),
+            ),
+            created_at: now,
+        };
+        coin_transaction.insert(&transaction)?;
 
         println!(
             "[-] {} buy a level-{} booster for {}",
@@ -345,6 +368,28 @@ pub async fn overtime(
         record.coin -= cost;
         record.updated_at = now;
         record.update(&transaction)?;
+
+        // 交易記錄與 user 更新同一個 transaction；amount/balance/source/extra
+        // 與 coin.purchase_overtime 稽核一致。
+        let mut coin_transaction = CoinTransaction {
+            id: 0,
+            user_id: record.id,
+            action: String::from("purchase_overtime"),
+            amount: -cost,
+            balance: record.coin,
+            source: String::from("discord:/purchase overtime"),
+            extra: Some(
+                serde_json::json!({
+                    "hours": hours,
+                    "content": &content,
+                    "cost": cost,
+                    "channel_id": channel_coin,
+                })
+                .to_string(),
+            ),
+            created_at: now,
+        };
+        coin_transaction.insert(&transaction)?;
 
         println!(
             "[-] {} buy a(n) {}-hour overtime for {}",
