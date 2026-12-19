@@ -48,8 +48,8 @@ Single tokio binary (`src/main.rs`) runs three restarted tasks plus a detached d
 
 Source layout:
 
-- `src/webpage/` — API modules (`auth`, `wheel`, `video`, `penalty`, `leaderboard`, `setting`, `image`; `anonymous` is deprecated and no longer compiled); routes registered in `mod.rs`.
-- `src/database/` — SQLite access layer (`user`, `video`, `penalty`, `image`, `config`, `link_cooldown`; `anonymous` deprecated) + `migration/` (14 sequential SQL files).
+- `src/webpage/` — API modules (`auth`, `wheel`, `video`, `penalty`, `profile`, `leaderboard`, `setting`, `image`; `anonymous` is deprecated and no longer compiled); routes registered in `mod.rs`.
+- `src/database/` — SQLite access layer (`user`, `video`, `penalty`, `image`, `config`, `link_cooldown`, `coin_transaction`; `anonymous` deprecated) + `migration/` (15 sequential SQL files).
 - `src/coin/` — Mercury Coin rules and chat-command handling.
 - `src/discord/`, `src/youtube/` — bot and live-chat listener.
 - `src/config.rs`, `src/error.rs`, `src/lib.rs` — config, error type, module root.

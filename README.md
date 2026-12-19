@@ -16,7 +16,7 @@
 
 後端是一個 **Rust** 二進位檔（edition 2024），在 tokio 執行環境中並行運行三個任務：
 
-1. **Web API**：actix-web，監聽 `0.0.0.0:8080`，提供 32 條已註冊的 `/v1` 路由。
+1. **Web API**：actix-web，監聽 `0.0.0.0:8080`，提供 35 條已註冊的 `/v1` 路由。
 2. **Discord 機器人**：poise / serenity，提供 10 個頂層斜線指令（含子指令共 20 個）。
 3. **YouTube 監聽器**：每 60 秒檢查直播狀態，透過 YouTube Data API v3 讀取聊天室並即時計幣。授權方式為 Google OAuth2 授權碼流程 + 離線 refresh token（`data/youtube.secret`），由管理員在設定頁完成授權。
 
@@ -74,7 +74,7 @@
 |  webpage::run |  |  discord::run  |  |    youtube::run     |
 |  actix-web 4  |  | poise/serenity |  | YouTube Data API v3 |
 |  HTTP :8080   |  |  10 個頂層指令  |  | 直播聊天室監聽 (60s)  |
-|  30 條 API    |  |  20 個含子指令  |  | 水星幣即時計幣       |
+|  35 條 API    |  |  20 個含子指令  |  | 水星幣即時計幣       |
 +---------------+  +----------------+  +---------------------+
 ```
 
@@ -124,7 +124,7 @@
 | 引擎     | SQLite，單一檔案 `data/sqlite.db`                             |
 | 連線設定 | `journal_mode=WAL`、`synchronous=NORMAL`、`busy_timeout=5000` |
 | 連線池   | r2d2，最大 10 條連線；另有未關閉連線的除錯追蹤                |
-| 版本管理 | `PRAGMA user_version`，目前 **v14**；依序套用 14 個遷移       |
+| 版本管理 | `PRAGMA user_version`，目前 **v15**；依序套用 15 個遷移       |
 | 約束     | 已開啟 `PRAGMA foreign_keys=ON`；目前尚無 FOREIGN KEY 宣告    |
 
 ---
@@ -200,6 +200,15 @@
 - 依水星幣餘額由高到低排序，前三名以頒獎台呈現，其餘列為表格。
 - 可手動重新整理；頁面顯示按讚暱稱、YouTube 頻道、水星幣與最後更新時間。
 
+### 個人頁（`/profile`）
+
+需登入。頁面分成四張卡片（桌機兩欄、交易記錄佔滿一列，手機單欄）：
+
+- **身分**：Discord 頭像、名稱與管理員徽章（取自登入 JWT 的 claims）。
+- **水星幣**：目前餘額（`GET /v1/profile/me` 讀 `user.coin`）與賺幣／花幣規則說明。
+- **頻道綁定**：目前綁定的 YouTube 頻道（以資料庫為準）、綁定冷卻剩餘時間、「前往綁定頁」連結，以及「解除綁定」按鈕（`POST /v1/link/unlink`，與 Discord `/unlink` 同語意、不重置冷卻）。
+- **交易記錄**：`GET /v1/profile/transactions` 分頁清單（每頁 20 筆、「載入更多」），顯示時間、行為標籤、金額（正綠負紅）與交易後餘額；資料來自 `coin_transaction` 表，記錄自 v2.28.0 起算。
+
 ### 管理設定（`/settings`）
 
 僅在管理員登入後可操作。頁面改以玻璃質感的 `SettingCard` 卡片呈現，包含四張卡片：
@@ -234,7 +243,7 @@
 | `/tos`            | ToS         | 服務條款                                                                                                    |
 | `/privacy`        | Privacy     | 隱私權政策                                                                                                  |
 | `/leaderboard`    | Leaderboard | 水星幣排行與前三名頒獎台                                                                                    |
-| `/profile`        | Profile     | 個人頁：Discord 頭像、名稱、管理員標記與 YouTube 連結狀態（需登入）                                         |
+| `/profile`        | Profile     | 個人頁：身分、水星幣餘額與交易記錄、YouTube 頻道綁定與解綁（需登入）                                        |
 | `/link`           | LinkPage    | 連結 YouTube 頻道：依登入時的 `youtube` claim 自動分流 Discord `connections` 或 Google OAuth 授權（需登入） |
 | `/link/result`    | LinkResult  | OAuth 連結結果頁（成功顯示頻道 ID，失敗顯示對應訊息）                                                       |
 | `/settings`       | Setting     | 管理員設定（導覽列僅對管理員顯示）                                                                          |
@@ -271,11 +280,21 @@
 | 方法 | 路徑                              | 說明                                                                                                                                                                           | 權限       |
 | ---- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
 | POST | `/v1/link/start`                  | 依 body 的 `provider`（`discord` 或 `google`）建立一次性 link intent，回傳 `{"url": ...}` 授權網址                                                                             | 登入使用者 |
+| POST | `/v1/link/unlink`                 | 解除呼叫者 Discord 帳號與 YouTube 頻道的綁定（`discord` 設為 NULL、寫入 `user.unlink` 稽核，不重置冷卻）；未綁定回 409                                                         | 登入使用者 |
 | POST | `/v1/auth/google/listener/start`  | 建立一次性 listener state，回傳 `{"url": ...}` Google 授權網址（`access_type=offline`），供監聽器取得離線 refresh token                                                        | 管理員     |
 | GET  | `/v1/auth/google/listener/status` | 回傳 `{"authorized_at": ...}`：上次寫入 `data/youtube.secret` 的檔案時間（RFC 3339），尚未授權時為 `null`                                                                      | 管理員     |
 | GET  | `/v1/auth/google/callback`        | Google OAuth2 回呼：state 對應 link intent 時綁定該 Google 帳號旗下的 YouTube 頻道；對應 listener state 時將 refresh token 寫入 `data/youtube.secret`；302 導回 `/link/result` | 公開       |
 
 > 兩條連結路徑（Discord `connections` scope 與 Google `youtube.readonly` scope）最後都走同一個綁定服務，成功或失敗都會導向前端 `/link/result` 頁面。綁定成功時會寫入 `link_cooldown`，同一個 Discord 帳號 2 小時內不能再綁定（解綁也一樣）；冷卻中會導向 `?status=error&reason=cooldown`。監聽器授權也共用同一個 Google callback，成功時導向 `?status=ok&listener=1`。
+
+### 個人頁
+
+| 方法 | 路徑                       | 說明                                                                                                                                  | 權限       |
+| ---- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| GET  | `/v1/profile/me`           | 登入者的水星幣餘額、綁定的 YouTube 頻道與綁定冷卻剩餘秒數（`discord_id` 以字串回傳；查無 user 列時 `coin` 為 0、`youtube` 為 `null`） | 登入使用者 |
+| GET  | `/v1/profile/transactions` | 登入者的水星幣交易記錄（`?limit=&offset=`，`limit` 預設 20、上限 100；回傳 `X-Total-Count`，依 `id` 由新到舊）                        | 登入使用者 |
+
+> 兩個端點只讀取呼叫者自己的資料（以 JWT 的 `discord_id` 查詢），不寫稽核。`/v1/auth/tick` 續期時會用 `discord_id` 重查 `user` 表重算 `youtube` claim，所以解綁後最慢在下次續期（10 分鐘內）生效。
 
 ### 轉盤
 
@@ -329,7 +348,7 @@
 | GET  | `/v1/audit/list`   | 稽核日誌列表（`?from=&to=&category=&actor=&action=&limit=&offset=`；`from`／`to` 為含端點的 `YYYY-MM-DD`，最長 366 天；相容舊版 `?date=`；回傳 `X-Total-Count`） | 管理員 |
 | GET  | `/v1/audit/actors` | 依 Discord／YouTube ID 查詢頭像與名稱（`?ids=`／`?youtube=` 逗號分隔，各上限 100 個）                                                                            | 管理員 |
 
-> 已註冊路由共 **32 條**。管理員判定方式：管理員 API 只接受 JWT 中 `admin: true` 的 claim；此 claim 於登入時依 `data/config.json` 的 `discord.admin` 清單計算，並在每次 `/v1/auth/tick` 續期時重新計算。
+> 已註冊路由共 **35 條**。管理員判定方式：管理員 API 只接受 JWT 中 `admin: true` 的 claim；此 claim 於登入時依 `data/config.json` 的 `discord.admin` 清單計算，並在每次 `/v1/auth/tick` 續期時重新計算。
 
 ---
 
@@ -362,7 +381,7 @@
 
 ## 資料庫結構
 
-Schema 由 `src/database/migration/` 中的 **14 個已套用遷移**（v1 → v14）管理；啟動時比對 `PRAGMA user_version`，自動執行尚未套用的版本。連線已開啟 `PRAGMA foreign_keys=ON`，但目前沒有實際的 FOREIGN KEY 宣告。
+Schema 由 `src/database/migration/` 中的 **15 個已套用遷移**（v1 → v15）管理；啟動時比對 `PRAGMA user_version`，自動執行尚未套用的版本。連線已開啟 `PRAGMA foreign_keys=ON`，但目前沒有實際的 FOREIGN KEY 宣告。
 
 ### user（使用者與水星幣）
 
@@ -381,6 +400,21 @@ Schema 由 `src/database/migration/` 中的 **14 個已套用遷移**（v1 → v
 | ---------------- | -------- | ----------- | ------------------------------- |
 | `discord_id`     | BIGINT   | PRIMARY KEY | Discord 使用者 ID               |
 | `last_linked_at` | DATETIME | NOT NULL    | 上次成功綁定 YouTube 頻道的時間 |
+
+### coin_transaction（水星幣交易記錄）
+
+| 欄位         | 型別     | 限制                      | 說明                                                      |
+| ------------ | -------- | ------------------------- | --------------------------------------------------------- |
+| `id`         | INTEGER  | PRIMARY KEY AUTOINCREMENT | 主鍵（遞增，作為排序鍵）                                  |
+| `user_id`    | INTEGER  | NOT NULL                  | 對應 `user.id`（邏輯關聯，不宣告 FOREIGN KEY）            |
+| `action`     | TEXT     | NOT NULL                  | `earn`／`purchase_booster`／`purchase_overtime`／`adjust` |
+| `amount`     | INTEGER  | NOT NULL                  | 帶正負號的變動量                                          |
+| `balance`    | INTEGER  | NOT NULL                  | 交易後餘額                                                |
+| `source`     | TEXT     | NOT NULL                  | 與對應 `coin.*` 稽核相同的來源字串                        |
+| `extra`      | TEXT     | nullable                  | 與稽核 `extra` 相同的 JSON 字串                           |
+| `created_at` | DATETIME | NOT NULL                  | 交易時間                                                  |
+
+索引 `coin_transaction_i0` 建在 `(user_id, id DESC)`，供個人頁分頁查詢。每次 `user.coin` 變動（聊天賺幣、加倍卡、加班台、管理員調整）都會在**同一個資料庫交易內**寫入一列，與 `coin.*` 稽核並存；記錄自 v2.28.0 起算，不回溯舊資料，永久保留。
 
 ### video（VOD 檔案庫）
 
@@ -609,7 +643,7 @@ npm run format         # Prettier（tabWidth 4）
 
 - 使用各模組內的 `#[cfg(test)]` 單元測試。
 - 執行 `cargo test`。
-- 測試涵蓋資料庫遷移（從空白資料庫遷移到 v14、跳過已是最新版本、拒絕未來版本）、水星幣規則、JWT 驗證、設定存取、YouTube 直播 ID 解析等。
+- 測試涵蓋資料庫遷移（從空白資料庫遷移到 v15、跳過已是最新版本、拒絕未來版本）、水星幣規則、JWT 驗證、設定存取、YouTube 直播 ID 解析等。
 
 ### 前端
 
@@ -779,7 +813,7 @@ compose 片段：
 
 ### 登入與登出
 
-- Web JWT 帶有 Discord 使用者 ID（`discord_id`）、`admin` boolean claim，以及登入時取得的 `username`、`avatar`、`youtube` 個人化 claims；所有管理員 API 只接受 `admin: true` 的 token，`/v1/auth/tick` 續期時會依 `discord.admin` 重新計算 `admin`。
+- Web JWT 帶有 Discord 使用者 ID（`discord_id`）、`admin` boolean claim，以及登入時取得的 `username`、`avatar`、`youtube` 個人化 claims；所有管理員 API 只接受 `admin: true` 的 token，`/v1/auth/tick` 續期時會依 `discord.admin` 重新計算 `admin`，並以 `discord_id` 重查 `user` 表重算 `youtube` claim（解綁後最慢 10 分鐘內反映）。
 - Discord OAuth2 登入會寫入 `auth.login`（`extra.via = "discord_oauth"`、`extra.admin`、`extra.peer_ip`）；舊版驗證碼登入亦寫入 `auth.login`。
 - `POST /v1/auth/logout` 會在記憶體中撤銷 token 並寫入 `auth.logout`；撤銷表在伺服器重啟後清空。
 - 直接關閉分頁或 token 自然到期**不會**產生登出稽核紀錄。
@@ -829,11 +863,12 @@ mercuryland/
 │   ├── error.rs                      # ServerError
 │   ├── audit.rs                      # JSONL 稽核日誌寫入器（每日依分類分檔）
 │   ├── webpage/                      # actix-web API
-│   │   ├── mod.rs                    # 32 條路由註冊、CORS
+│   │   ├── mod.rs                    # 35 條路由註冊、CORS
 │   │   ├── auth/                     # Discord OAuth（登入＋連結）、Google OAuth 回呼（連結＋監聽器授權）、link/listener state、login、tick、JWT 驗證
 │   │   ├── wheel/                    # 幸運轉盤 submit
 │   │   ├── video/                    # VOD CRUD、metadata、批次上傳
 │   │   ├── penalty/                  # 懲罰 CRUD、詳情、歷史
+│   │   ├── profile/                  # 個人頁：餘額與綁定狀態、水星幣交易記錄
 │   │   ├── leaderboard/              # 排行榜
 │   │   ├── setting/                  # 設定讀寫、資料庫備份
 │   │   ├── image/                    # 圖片上傳與讀取
@@ -844,7 +879,7 @@ mercuryland/
 │   ├── youtube/                      # 直播偵測與聊天室監聽
 │   ├── coin/                         # 水星幣規則與聊天室指令
 │   └── database/                     # SQLite 存取層
-│       └── migration/                # v1 → v14 的 14 個已套用遷移
+│       └── migration/                # v1 → v15 的 15 個已套用遷移
 ├── styles/                           # style.css、va-modal-glass.css、welcome-animations.css
 ├── public/                           # 圖示、歡迎頁圖片、音效、Google 驗證與 .well-known
 ├── data/                             # 執行期資料（sqlite.db、config.json、youtube.secret）
