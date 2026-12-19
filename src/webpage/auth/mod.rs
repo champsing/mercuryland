@@ -72,14 +72,16 @@ fn now_secs() -> Option<u64> {
 
 /// Verify a token's signature and time window and return its claims.
 ///
-/// Returns `None` for malformed tokens, tokens outside `iat < now < exp`, and
-/// tokens that have been revoked.
+/// Returns `None` for malformed tokens, tokens outside `iat <= now < exp`, and
+/// tokens that have been revoked. `iat == now` is accepted: the Discord OAuth
+/// callback redirects to the frontend, which ticks the freshly signed token
+/// right away — often within the same second it was issued.
 pub fn claims_from_token(raw: &str) -> Option<Claims> {
     let now = now_secs()?;
     let token: Token<Header, Claims, _> = raw.verify_with_key(&*PRIVATE_KEY).ok()?;
     let claims = token.claims().clone();
 
-    if !(claims.iat < now && claims.exp > now) {
+    if !(claims.iat <= now && claims.exp > now) {
         return None;
     }
 
@@ -209,6 +211,26 @@ mod tests {
         assert_eq!(decoded.iat, claims.iat);
         assert_eq!(decoded.exp, claims.exp);
         assert!(decoded.admin);
+    }
+
+    /// A token issued in the current second must be accepted: the Discord
+    /// OAuth callback redirects to the frontend, which ticks the fresh token
+    /// right away, often within the same second it was signed. (`iat` in the
+    /// future, e.g. now + 10, is still rejected by
+    /// `verify_accepts_valid_window`.)
+    #[test]
+    fn verify_accepts_token_issued_this_second() {
+        let now = now();
+        let claims = Claims {
+            iat: now,
+            exp: now + 3600,
+            ..base_claims(4, true)
+        };
+        let token = claims.sign_with_key(&*PRIVATE_KEY).unwrap();
+
+        let decoded = claims_from_token(&token).expect("token with iat == now should be accepted");
+        assert_eq!(decoded.iat, now);
+        assert!(verify_admin(&token));
     }
 
     #[test]
