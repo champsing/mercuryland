@@ -20,6 +20,7 @@ use crate::{
 use actix_web::{HttpRequest, HttpResponse, Responder, post, web};
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use rand::RngCore;
+use rusqlite::Transaction;
 use serde::Deserialize;
 use serde_json::json;
 use std::{
@@ -423,6 +424,52 @@ pub async fn google_listener_start_handler(
     }
 }
 
+/// Clear the Discord binding of the user row bound to `discord_id`: the row's
+/// `discord` column becomes `NULL` and `updated_at` is refreshed. Returns the
+/// audit record; the caller emits it only after the transaction commits.
+///
+/// `Err(ServerError::Conflict("not_linked"))` when the account has no bound
+/// row: `User::by_discord` only matches rows carrying that binding, so an
+/// account that was never linked (or is already unlinked) fails the same way.
+/// The binding cooldown is intentionally left untouched, matching the Discord
+/// `/unlink` command: unlinking does not reset the 2-hour window.
+fn unlink_user(discord_id: u64, transaction: &Transaction<'_>) -> Result<AuditRecord, ServerError> {
+    let Some(mut user) = User::by_discord(discord_id.to_string(), transaction)? else {
+        return Err(ServerError::Conflict("not_linked".into()));
+    };
+    let before = user.clone();
+    user.discord = None;
+    user.updated_at = Utc::now();
+    user.update(transaction)?;
+
+    Ok(
+        AuditRecord::new(Category::User, Actor::discord(discord_id), "user.unlink")
+            .target("user", user.id)
+            .before(&before)
+            .after(&user)
+            .source("web:/profile"),
+    )
+}
+
+/// `POST /v1/link/unlink`: clear the caller's YouTube channel binding. Any
+/// logged-in user (not only admins) may call it. Same semantics as the
+/// Discord `/unlink` command, and it does not reset the binding cooldown.
+#[post("/v1/link/unlink")]
+pub async fn unlink_handler(req: HttpRequest) -> Result<impl Responder, ServerError> {
+    let Some(claims) = extract_claims(&req) else {
+        return Ok(HttpResponse::Forbidden().finish());
+    };
+
+    let discord_id = claims.discord_id;
+    with_transaction_value_audited(move |transaction| {
+        let record = unlink_user(discord_id, transaction)?;
+        Ok(((), vec![record]))
+    })
+    .await?;
+
+    Ok(HttpResponse::Ok().json(json!({ "unlinked": true })))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -691,5 +738,81 @@ mod tests {
         assert_eq!(discord.provider, LinkProvider::Discord);
         assert_eq!(google.provider, LinkProvider::Google);
         assert!(serde_json::from_str::<LinkStartRequest>(r#"{"provider":"twitch"}"#).is_err());
+    }
+
+    fn setup_conn() -> Result<rusqlite::Connection, ServerError> {
+        let mut conn = rusqlite::Connection::open_in_memory()?;
+        let tran = conn.transaction()?;
+        crate::database::migration::run_migration(&tran)?;
+        tran.commit()?;
+        Ok(conn)
+    }
+
+    fn linked_user(discord: Option<u64>) -> User {
+        User {
+            id: 0,
+            youtube: String::from("UC_test_channel"),
+            discord,
+            coin: 0,
+            display: String::from("水星頻道"),
+            updated_at: Utc::now(),
+        }
+    }
+
+    #[test]
+    fn unlink_user_conflicts_when_not_linked() -> Result<(), ServerError> {
+        let mut conn = setup_conn()?;
+        let tran = conn.transaction()?;
+
+        // Never linked: no user row at all.
+        assert!(matches!(
+            unlink_user(42, &tran),
+            Err(ServerError::Conflict(reason)) if reason == "not_linked"
+        ));
+
+        // A row exists but is bound to nobody: still not linked.
+        let mut user = linked_user(None);
+        user.insert(&tran)?;
+        assert!(matches!(
+            unlink_user(42, &tran),
+            Err(ServerError::Conflict(reason)) if reason == "not_linked"
+        ));
+
+        Ok(())
+    }
+
+    #[test]
+    fn unlink_user_clears_the_binding() -> Result<(), ServerError> {
+        let mut conn = setup_conn()?;
+        let tran = conn.transaction()?;
+
+        let mut user = linked_user(Some(42));
+        user.insert(&tran)?;
+        let before_updated_at = user.updated_at;
+
+        let record = unlink_user(42, &tran)?;
+
+        let unlinked = User::by_youtube("UC_test_channel", &tran)?.expect("row must survive");
+        assert_eq!(
+            unlinked.discord, None,
+            "unlink must clear the discord binding"
+        );
+        assert!(
+            unlinked.updated_at > before_updated_at,
+            "unlink must refresh updated_at"
+        );
+
+        // A second unlink for the same account now conflicts.
+        assert!(matches!(
+            unlink_user(42, &tran),
+            Err(ServerError::Conflict(reason)) if reason == "not_linked"
+        ));
+
+        // The audit record names the action and targets the user row.
+        let debug = format!("{record:?}");
+        assert!(debug.contains("user.unlink"), "audit action: {debug}");
+        assert!(debug.contains(r#"table: Some("user")"#), "target: {debug}");
+
+        Ok(())
     }
 }
