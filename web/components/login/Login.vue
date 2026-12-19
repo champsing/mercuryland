@@ -4,10 +4,11 @@ import { BASE_URL } from "@composables/utils";
 import { nextTick, onMounted, reactive, ref, watch } from "vue";
 import { VaButton, VaIcon, VaModal } from "vuestic-ui";
 
-import { resetAuthState } from "@/composables/authState";
+import { resetAuthState, useAuthState } from "@/composables/authState";
 import { applyToken, clearSession } from "@/composables/session";
 import { SignInAlt, SignOutAlt } from "@vicons/fa";
 import { BrandDiscord } from "@vicons/tabler";
+import { useRoute } from "vue-router";
 
 const props = defineProps({
     renderTrigger: {
@@ -15,6 +16,9 @@ const props = defineProps({
         default: true,
     },
 });
+
+const route = useRoute();
+const authState = useAuthState();
 
 const modal = reactive({
     show: false,
@@ -103,7 +107,9 @@ function openCodeLogin() {
 }
 
 function openLogoutModal() {
-    if (!modal.auth) return;
+    // `modal.auth` only flips on the next tick after an OAuth login; the
+    // auth state is what the nav menu already keys off, so guard on that.
+    if (!authState.isAuthenticated) return;
     rememberTrigger();
     modal.show = true;
 }
@@ -176,7 +182,13 @@ function tick() {
         });
 }
 
-tick();
+// On the OAuth callback page the fresh token from the URL hash is verified
+// by DiscordCallback; an immediate tick here would race it with the stale
+// localStorage token, and the loser would overwrite the fresh login state.
+// The renewal interval below still runs on every route.
+if (route.path !== "/auth/callback") {
+    tick();
+}
 setInterval(
     () => {
         tick();
