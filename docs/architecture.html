@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="zh-Hant">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>mercuryland — 系統架構圖</title>
+        <style>
+            :root {
+                --bg: #020617;
+                --panel: #0b1220;
+                --border: #1e293b;
+                --text: #e2e8f0;
+                --muted: #94a3b8;
+                --dim: #64748b;
+                --cyan: #22d3ee;
+                --emerald: #34d399;
+                --orange: #fb923c;
+                --violet: #a78bfa;
+                --rose: #fb7185;
+            }
+            * {
+                box-sizing: border-box;
+            }
+            body {
+                margin: 0;
+                padding: 40px 24px 64px;
+                background:
+                    radial-gradient(
+                        1200px 600px at 50% -10%,
+                        rgba(34, 211, 238, 0.07),
+                        transparent 60%
+                    ),
+                    var(--bg);
+                color: var(--text);
+                font-family:
+                    ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo,
+                    Consolas, "Noto Sans CJK TC", "PingFang TC",
+                    "Microsoft JhengHei", monospace;
+                font-size: 14px;
+                line-height: 1.6;
+            }
+            .wrap {
+                max-width: 1440px;
+                margin: 0 auto;
+            }
+            header {
+                display: flex;
+                align-items: baseline;
+                gap: 14px;
+                flex-wrap: wrap;
+                margin-bottom: 6px;
+            }
+            h1 {
+                font-size: 22px;
+                margin: 0;
+                letter-spacing: 0.5px;
+            }
+            .dot {
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+                background: var(--emerald);
+                display: inline-block;
+                margin-right: 10px;
+                animation: pulse 2.4s ease-in-out infinite;
+            }
+            @keyframes pulse {
+                0%,
+                100% {
+                    opacity: 1;
+                }
+                50% {
+                    opacity: 0.25;
+                }
+            }
+            .sub {
+                color: var(--dim);
+                font-size: 12px;
+                margin: 0 0 22px;
+            }
+            .frame {
+                background: var(--panel);
+                border: 1px solid var(--border);
+                border-radius: 12px;
+                padding: 10px;
+                overflow: auto;
+            }
+            .frame img {
+                display: block;
+                width: 100%;
+                height: auto;
+                border-radius: 8px;
+            }
+            .cards {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+                gap: 16px;
+                margin-top: 26px;
+            }
+            .card {
+                background: rgba(15, 23, 42, 0.6);
+                border: 1px solid var(--border);
+                border-radius: 10px;
+                padding: 16px 18px;
+            }
+            .card-header {
+                display: flex;
+                align-items: center;
+                gap: 9px;
+                margin-bottom: 10px;
+            }
+            .card-dot {
+                width: 9px;
+                height: 9px;
+                border-radius: 50%;
+                flex: none;
+            }
+            .cyan {
+                background: var(--cyan);
+            }
+            .emerald {
+                background: var(--emerald);
+            }
+            .orange {
+                background: var(--orange);
+            }
+            .violet {
+                background: var(--violet);
+            }
+            .card h3 {
+                margin: 0;
+                font-size: 13px;
+                letter-spacing: 0.6px;
+            }
+            .card ul {
+                margin: 0;
+                padding-left: 16px;
+                color: var(--muted);
+                font-size: 12px;
+            }
+            .card li {
+                margin: 3px 0;
+            }
+            code {
+                color: var(--text);
+                background: rgba(148, 163, 184, 0.12);
+                padding: 1px 5px;
+                border-radius: 4px;
+            }
+            footer {
+                margin-top: 28px;
+                color: var(--dim);
+                font-size: 11px;
+                display: flex;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+            a {
+                color: var(--cyan);
+                text-decoration: none;
+            }
+            a:hover {
+                text-decoration: underline;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="wrap">
+            <header>
+                <h1><span class="dot"></span>mercuryland — 系統架構</h1>
+            </header>
+            <p class="sub">
+                Rust actix-web + Vue 3 SPA · 單一 SQLite（WAL）· 三個 tokio 任務
+                · v2.28.0 · 77 個 .rs / 70 個 .vue
+            </p>
+
+            <div class="frame">
+                <img src="architecture.svg" alt="mercuryland 系統架構圖" />
+            </div>
+
+            <div class="cards">
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-dot cyan"></div>
+                        <h3>前端（web/）</h3>
+                    </div>
+                    <ul>
+                        <li>
+                            Vue 3 + TypeScript、Vite 7、vue-router 4、17
+                            條前端路由
+                        </li>
+                        <li>
+                            頁面：Welcome · Server · Vod · Penalty · Wheel ·
+                            Leaderboard · Profile · Setting · Settings/Audit ·
+                            Link · Contact
+                        </li>
+                        <li>
+                            API 一律走 <code>web/composables/axios.ts</code> 的
+                            <code>api()</code>，只打 <code>/v1</code>
+                        </li>
+                        <li>
+                            70 個 Vue 元件；邏輯抽在
+                            <code>web/composables/*</code> 並附 vitest
+                        </li>
+                    </ul>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-dot emerald"></div>
+                        <h3>後端（src/）</h3>
+                    </div>
+                    <ul>
+                        <li>
+                            <code>main.rs</code> 以
+                            <code>tokio::spawn</code> 監督三個任務，失敗 60
+                            秒後重啟
+                        </li>
+                        <li>
+                            <code>webpage::run</code>：actix-web
+                            4、<code>0.0.0.0:8080</code>、35 條
+                            <code>/v1</code> 路由
+                        </li>
+                        <li>
+                            <code>discord::run</code>：poise / serenity，9
+                            個頂層指令（含子指令 18 個）
+                        </li>
+                        <li>
+                            <code>youtube::run</code>：每 60
+                            秒檢查直播並讀聊天室計幣
+                        </li>
+                    </ul>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-dot orange"></div>
+                        <h3>社群與計幣</h3>
+                    </div>
+                    <ul>
+                        <li>
+                            <code>src/coin/</code> 是計幣領域：<code
+                                >youtube.rs</code
+                            >
+                            聊天室計幣、<code>command.rs</code>
+                            指令計幣／購買、<code>config.rs</code> 每日上限
+                        </li>
+                        <li>
+                            入帳寫 <code>coin_transaction</code>，餘額在
+                            <code>user</code>
+                        </li>
+                        <li>
+                            YouTube 監聽器用 admin 授權寫入的 refresh
+                            token（<code>data/youtube.secret</code>）
+                        </li>
+                    </ul>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-dot violet"></div>
+                        <h3>資料與稽核</h3>
+                    </div>
+                    <ul>
+                        <li>
+                            SQLite（WAL）+ r2d2 連線池，資料表：user ·
+                            coin_transaction · penalty · video · image · config
+                            · link_cooldown
+                        </li>
+                        <li>
+                            寫入走
+                            <code>with_transaction_value_audited</code>：commit
+                            成功後才寫稽核
+                        </li>
+                        <li>
+                            <code>src/audit.rs</code> 每日
+                            <code>logs/YYYY-MM-DD.log</code>，隔日壓成
+                            <code>.log.gz</code>
+                        </li>
+                        <li>
+                            維護順序固定：<code
+                                >release_stale → compress → prune</code
+                            >
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <footer>
+                <span
+                    >資料來源：<code>champsing/mercuryland</code> @
+                    <code>main</code>（v2.28.0）</span
+                >
+                <span
+                    >向量原檔：<a href="architecture.svg"
+                        >architecture.svg</a
+                    ></span
+                >
+            </footer>
+        </div>
+    </body>
+</html>
