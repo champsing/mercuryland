@@ -29,10 +29,13 @@ use serde_json::json;
 use std::{
     fs::{self, OpenOptions},
     io::Write as _,
-    os::unix::fs::OpenOptionsExt,
     path::Path,
     time::SystemTime,
 };
+// `OpenOptionsExt::mode` exists only on Unix; on other platforms the secret
+// file lands with the default permissions (no equivalent of a POSIX mode).
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
 
 const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const GOOGLE_CHANNELS_URL: &str = "https://www.googleapis.com/youtube/v3/channels";
@@ -186,12 +189,11 @@ fn write_secret_file(path: &Path, payload: &str) -> Result<(), String> {
     fs::create_dir_all(parent)
         .map_err(|err| format!("cannot create {}: {err}", parent.display()))?;
     let write_result = (|| -> std::io::Result<()> {
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&temp)?;
+        let mut options = OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        options.mode(0o600);
+        let mut file = options.open(&temp)?;
         file.write_all(payload.as_bytes())?;
         file.sync_all()
     })();

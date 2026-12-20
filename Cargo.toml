@@ -1,6 +1,6 @@
 [package]
 name = "mercury_land"
-version = "2.27.5"
+version = "2.28.0"
 authors = ["logicfan", "champsing"]
 edition = "2024"
 
@@ -69,4 +69,3 @@ flate2 = "1"
 ctrlc = "3.5.2"
 crypto-bigint = "0.7.3"
 crypto-primes = "0.7.2"
-sad-rsa = "0.2.3"

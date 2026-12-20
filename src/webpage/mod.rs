@@ -7,6 +7,7 @@ pub mod image;
 pub mod leaderboard;
 pub mod penalty;
 pub mod ping;
+pub mod profile;
 pub mod setting;
 pub mod video;
 pub mod wheel;
@@ -92,6 +93,7 @@ pub async fn run() -> Result<(), ServerError> {
             .service(auth::discord_oauth::start_handler)
             .service(auth::discord_oauth::callback_handler)
             .service(auth::link::start_handler)
+            .service(auth::link::unlink_handler)
             .service(auth::link::google_listener_start_handler)
             .service(auth::google::callback_handler)
             .service(auth::google::listener_status_handler)
@@ -114,6 +116,8 @@ pub async fn run() -> Result<(), ServerError> {
             .service(penalty::detail::handler)
             .service(penalty::update_detail::handler)
             .service(penalty::update_history::handler)
+            .service(profile::me::handler)
+            .service(profile::transactions::handler)
             .service(setting::backup::handler)
             .service(setting::get::handler)
             .service(setting::set::handler)

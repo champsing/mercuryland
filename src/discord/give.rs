@@ -1,9 +1,10 @@
 use crate::{
     audit::{self, Actor, AuditRecord, Category},
     config::CONFIG,
-    database::{self, user::User as CoinUser},
+    database::{self, coin_transaction::CoinTransaction, user::User as CoinUser},
     error::ServerError,
 };
+use chrono::Utc;
 use poise;
 
 #[poise::command(slash_command)]
@@ -24,6 +25,22 @@ pub async fn give(
                 display = u.display.clone();
                 u.coin += amount;
                 u.update(&transaction)?;
+
+                // 交易記錄與 user 更新同一個 transaction；amount/balance/source
+                // 與 coin.adjust 稽核一致。/give 不會改動 user.updated_at，
+                // 所以 created_at 記錄實際調整的當下時間。
+                let mut coin_transaction = CoinTransaction {
+                    id: 0,
+                    user_id: u.id,
+                    action: String::from("adjust"),
+                    amount,
+                    balance: u.coin,
+                    source: String::from("discord:/give"),
+                    extra: None,
+                    created_at: Utc::now(),
+                };
+                coin_transaction.insert(&transaction)?;
+
                 audit_payload = Some((before, u));
             }
             transaction.commit()?;
