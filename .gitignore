@@ -24,3 +24,4 @@ mercury.tar
 .claude/*
 !.claude/skills/
 !.claude/design-system/
+__pycache__/
