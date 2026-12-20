@@ -19,4 +19,8 @@ mercury.tar
 !.vscode/extensions.json
 !.vscode/settings.json
 .DS_Store
-.claude
+
+# Claude Code: shared agent context; keep machine-local state out
+.claude/*
+!.claude/skills/
+!.claude/design-system/
