@@ -64,7 +64,7 @@
 
 [![mercuryland 系統架構圖](docs/architecture.svg)](docs/architecture.html)
 
-> 點圖開完整 HTML 檢視（向量原檔：`docs/architecture.svg`）。
+> 點圖開完整 HTML 檢視。向量原檔是 `docs/architecture.svg`，由 `python3 docs/gen_architecture.py` 產生（版號、路由數、指令數、檔案數都從 repo 現況讀，改完程式碼重跑即可）。
 
 ```
 +--------------------------------------------------------------+
