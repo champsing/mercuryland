@@ -14,7 +14,7 @@ const authState = useAuthState();
             v-if="authState.avatarUrl"
             :src="authState.avatarUrl"
             alt="Discord 頭像"
-            class="h-24 w-24 rounded-full border border-white/15 object-cover"
+            class="h-24 w-24 rounded-full border-2 border-[#5bc6a1]/30 object-cover shadow-md shadow-black/20"
             referrerpolicy="no-referrer"
         />
         <div class="flex flex-wrap items-center justify-center gap-2">

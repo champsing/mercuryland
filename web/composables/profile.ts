@@ -78,9 +78,9 @@ export function transactionLabel(action: string): string {
     return ACTION_LABELS[action] ?? action;
 }
 
-/** Tailwind text colour for a signed amount: green in, rose out, neutral 0. */
+/** Tailwind text colour for a signed amount: brand teal in, rose out, neutral 0. */
 export function amountClass(amount: number): string {
-    if (amount > 0) return "text-emerald-300";
+    if (amount > 0) return "text-[#5bc6a1]";
     if (amount < 0) return "text-rose-300";
     return "text-zinc-300";
 }

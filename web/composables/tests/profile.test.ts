@@ -133,8 +133,8 @@ describe("transactionLabel", () => {
 });
 
 describe("amountClass", () => {
-    it("returns green for positive amounts", () => {
-        expect(amountClass(1)).toBe("text-emerald-300");
+    it("returns the brand teal for positive amounts", () => {
+        expect(amountClass(1)).toBe("text-[#5bc6a1]");
     });
 
     it("returns rose for negative amounts", () => {

@@ -42,7 +42,7 @@ const hasMore = computed(() => props.items.length < props.total);
             <li
                 v-for="item in items"
                 :key="item.id"
-                class="flex items-center justify-between gap-4 py-2.5"
+                class="flex items-center justify-between gap-4 rounded-lg px-2 py-2.5 transition-colors hover:bg-white/5"
             >
                 <div class="min-w-0">
                     <p class="truncate text-sm text-slate-200">
@@ -54,13 +54,13 @@ const hasMore = computed(() => props.items.length < props.total);
                 </div>
                 <div class="shrink-0 text-right">
                     <p
-                        class="text-sm font-semibold"
+                        class="text-sm font-semibold tabular-nums"
                         :class="amountClass(item.amount)"
                     >
                         {{ item.amount > 0 ? "+" : ""
                         }}{{ item.amount.toLocaleString() }}
                     </p>
-                    <p class="mt-0.5 text-xs text-zinc-500">
+                    <p class="mt-0.5 text-xs tabular-nums text-zinc-500">
                         餘額 {{ item.balance.toLocaleString() }}
                     </p>
                 </div>
