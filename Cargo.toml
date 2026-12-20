@@ -70,3 +70,10 @@ ctrlc = "3.5.2"
 crypto-bigint = "0.7.3"
 crypto-primes = "0.7.2"
 sad-rsa = "0.2.3"
+# Pin pkcs1 to the -rc.4 API that sad-rsa 0.2.3 targets: the 0.8.0 final
+# release changed its API and breaks the build, and sad-rsa's own version
+# requirement allows that bump on any `cargo update`. Remove once sad-rsa
+# supports pkcs1 0.8.0+.
+pkcs1 = { version = "=0.8.0-rc.4", default-features = false, features = [
+    "alloc",
+] }
