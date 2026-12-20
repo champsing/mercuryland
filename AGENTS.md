@@ -101,6 +101,15 @@ Source layout:
 - **Images** are stored in SQLite as BLOBs keyed by UUIDv5 (content-hash-derived) filenames.
 - **CORS / API origin** is fixed in two places: the backend allowlist and `BASE_URL` in `web/composables/utils.ts` (switches between `127.0.0.1:8080` dev and `api.mercuryland.pp.ua` prod).
 
+## Production hosting
+
+Host-side details that are not captured by CI or the repo itself:
+
+- Prod runs the `mercury` container from `/home/champsing/custom_apps/mercury/docker-compose.yml`; `data/` and `logs/` are host-mounted (`/mercury/data`, `/mercury/logs`) with `AUDIT_LOG_DIR=/mercury/logs`.
+- `build.yml` deploys only when the `Cargo.toml` version changes: build image → `docker load` → `../restart_docker_compose.sh` over the cloudflared SSH tunnel. A plain `docker compose restart` keeps the old image — verify with `docker inspect mercury --format '{{.Image}}'` vs `docker image inspect mercury:latest --format '{{.Id}}'`, and recreate with `docker compose up -d --force-recreate` if they diverge. The compose file must keep a single `environment:` block; a duplicate key fails the deploy with a YAML parse error.
+- The host `backup.sh` (same directory) snapshots `data/sqlite.db` at 0/8/16 and syncs gzipped copies to Cloudflare R2. It contains R2 credentials, so it is intentionally not committed or backed up. It must not delete audit files (gzip is fine — see the audit policy above).
+- Cloudflare Pages (`publish.yml`) 301s the apex to `www.mercuryland.pp.ua` and serves the SPA `index.html` with **HTTP 200** for unknown paths (soft 404; there is no `_redirects` file). Client-side 404 routing is not a real 404 — a hard 404 for SEO needs hosting-level config, not a router change.
+
 ## Git / CI
 
 - `main` is the protected branch; switch back to main first, pull the remote to local, and work on feature branches (e.g. `feat/…`) and open PRs to `main`.
@@ -111,3 +120,12 @@ Source layout:
 - **Backend changes require a version bump.** `build.yml` only runs when the `Cargo.toml` version changes, so a merged Rust change without a bump is never rebuilt or deployed. Any PR that touches backend code must bump `Cargo.toml`, `package.json`, and `package-lock.json` together. Use a patch bump for fixes and optimizations; reserve minor bumps for substantial features.
 - **One logical change per commit.** Split unrelated edits into separate commits (feature, refactor, docs, version bump, dependency update) so each commit can be reviewed and reverted on its own; do not bundle a refactor with a feature or a version bump with unrelated changes.
 - Commit messages are concise; for fuller background and the complete API/DB/Discord reference, see `README.md`.
+
+## Agent working preferences
+
+Standing preferences for any agent working in this repo, on any machine. Durable knowledge belongs in this file (or in commit/PR descriptions), never in per-machine agent memory — memory does not sync between machines; a `git pull` does.
+
+- **Batch UI verification**: run the verify-ui skill once every three UI changes, never after each edit — on the third change run the static gate (Prettier, `vue-tsc`, Vitest) plus one visual batch at 390/768/1440 covering only the touched pages.
+- **Delegate file edits to subagents**: the main thread plans, reviews diffs, and runs final verification; subagents do the edits. Brief them with exact files and specs, ask for test output, and verify their work before committing. Keep concurrent agents modest (~5).
+- **GitHub operations use `gh` + `git`** — no GitHub MCP server (token-heavy, limited toolset).
+- **No screenshots in PR bodies** — describe visual changes in prose instead.
