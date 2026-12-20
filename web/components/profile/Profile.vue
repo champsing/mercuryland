@@ -8,6 +8,7 @@ import {
     type ProfileTransaction,
 } from "@composables/profile";
 import { ref, watch } from "vue";
+import { VaProgressCircle } from "vuestic-ui";
 import ProfileCoinCard from "./ProfileCoinCard.vue";
 import ProfileIdentityCard from "./ProfileIdentityCard.vue";
 import ProfileLinkCard from "./ProfileLinkCard.vue";
@@ -101,7 +102,10 @@ watch(
             class="w-full max-w-xl rounded-2xl border border-white/10 bg-white/5 p-6 text-slate-100"
             role="status"
         >
-            <p class="text-sm text-zinc-400">正在確認登入狀態…</p>
+            <div class="flex items-center gap-3">
+                <VaProgressCircle size="small" aria-hidden="true" />
+                <p class="text-sm text-zinc-400">正在確認登入狀態…</p>
+            </div>
         </div>
         <div
             v-else-if="!authState.isAuthenticated"
@@ -120,7 +124,10 @@ watch(
                 class="rounded-2xl border border-white/10 bg-white/5 p-6 text-slate-100"
                 role="status"
             >
-                <p class="text-sm text-zinc-400">正在載入個人頁資料…</p>
+                <div class="flex items-center gap-3">
+                    <VaProgressCircle size="small" aria-hidden="true" />
+                    <p class="text-sm text-zinc-400">正在載入個人頁資料…</p>
+                </div>
             </div>
             <div
                 v-else-if="error"

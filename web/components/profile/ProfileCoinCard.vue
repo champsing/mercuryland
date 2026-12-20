@@ -19,7 +19,7 @@ defineProps<{ coin: number }>();
                 class="flex items-center justify-between gap-3 rounded-xl border border-zinc-700/40 bg-zinc-800/40 px-3 py-2"
             >
                 <span class="text-sm text-zinc-300">每則聊天訊息</span>
-                <span class="flex items-baseline gap-2">
+                <span class="flex flex-wrap items-baseline justify-end gap-x-2">
                     <span class="text-sm font-medium text-zinc-200">
                         <span class="text-[#5bc6a1] tabular-nums">1</span> 幣
                     </span>
@@ -30,7 +30,7 @@ defineProps<{ coin: number }>();
                 class="flex items-center justify-between gap-3 rounded-xl border border-zinc-700/40 bg-zinc-800/40 px-3 py-2"
             >
                 <span class="text-sm text-zinc-300">每日首訊</span>
-                <span class="flex items-baseline gap-2">
+                <span class="flex flex-wrap items-baseline justify-end gap-x-2">
                     <span class="text-sm font-medium text-zinc-200">
                         <span class="text-[#5bc6a1] tabular-nums">10</span> 幣
                     </span>
@@ -41,7 +41,7 @@ defineProps<{ coin: number }>();
                 class="flex items-center justify-between gap-3 rounded-xl border border-zinc-700/40 bg-zinc-800/40 px-3 py-2"
             >
                 <span class="text-sm text-zinc-300">每日上限</span>
-                <span class="flex items-baseline gap-2">
+                <span class="flex flex-wrap items-baseline justify-end gap-x-2">
                     <span class="text-sm font-medium text-zinc-200">
                         <span class="text-[#5bc6a1] tabular-nums">50</span> 幣
                     </span>

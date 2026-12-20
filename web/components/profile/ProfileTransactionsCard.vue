@@ -6,6 +6,7 @@ import {
     type ProfileTransaction,
 } from "@composables/profile";
 import { computed } from "vue";
+import { VaIcon } from "vuestic-ui";
 
 const props = defineProps<{
     items: ProfileTransaction[];
@@ -31,13 +32,22 @@ const hasMore = computed(() => props.items.length < props.total);
     >
         <h2 class="text-lg font-semibold">交易紀錄</h2>
 
-        <p
+        <div
             v-if="!items.length"
-            class="mt-4 text-sm text-zinc-400"
+            class="flex flex-col items-center gap-2 py-6 text-center"
             role="status"
         >
-            尚無交易紀錄
-        </p>
+            <VaIcon
+                name="receipt_long"
+                size="large"
+                aria-hidden="true"
+                class="text-zinc-600"
+            />
+            <p class="text-sm text-slate-200">尚無交易紀錄</p>
+            <p class="text-xs text-zinc-500">
+                在 YouTube 直播聊天室留言即可累積水星幣
+            </p>
+        </div>
         <ul v-else class="mt-2 divide-y divide-white/5">
             <li
                 v-for="item in items"
@@ -73,12 +83,12 @@ const hasMore = computed(() => props.items.length < props.total);
         <button
             v-if="hasMore"
             type="button"
-            class="mt-4 inline-flex items-center justify-center gap-2 self-start rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-zinc-300 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60 disabled:cursor-not-allowed disabled:opacity-60"
+            class="mt-4 inline-flex items-center justify-center gap-2 self-center rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-zinc-300 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60 disabled:cursor-not-allowed disabled:opacity-60"
             :disabled="loading"
             @click="emit('load-more')"
         >
             {{ loading ? "載入中…" : "載入更多" }}
         </button>
-        <p class="mt-3 text-xs text-zinc-500">記錄自 v2.28.0 起算</p>
+        <p class="mt-3 text-xs text-zinc-500">交易記錄自本功能上線起累計</p>
     </section>
 </template>
