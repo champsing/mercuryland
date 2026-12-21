@@ -1,0 +1,229 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1200" width="1440" height="1200" font-family="ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', 'Noto Sans CJK TC', 'PingFang TC', 'Microsoft JhengHei', monospace">
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/>
+    </pattern>
+    <marker id="arrow-frontend" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#22d3ee"/></marker><marker id="arrow-backend" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#34d399"/></marker><marker id="arrow-coin" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#fb923c"/></marker><marker id="arrow-db" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#a78bfa"/></marker><marker id="arrow-ext" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8"/></marker><marker id="arrow-oauth" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#fb7185"/></marker><marker id="arrow-dep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b"/></marker>
+  </defs>
+  <rect width="1440" height="1200" fill="#020617"/>
+  <rect width="1440" height="1200" fill="url(#grid)"/>
+    <text x="40" y="34" font-size="20" fill="#e2e8f0" text-anchor="start" font-weight="700">mercuryland — 系統架構</text>
+  <text x="40" y="56" font-size="10.5" fill="#64748b" text-anchor="start" font-weight="normal">Rust actix-web + Vue 3 SPA · 單一 SQLite（WAL）· 三個 tokio 任務 · v2.28.0 · 77 個 .rs / 70 個 .vue</text>
+  <rect x="60" y="72" width="210" height="48" rx="24.0" fill="#0b1220"/>
+  <rect x="60" y="72" width="210" height="48" rx="24.0" fill="rgba(30, 41, 59, 0.50)" stroke="#94a3b8" stroke-width="1.2"/>
+  <text x="165.0" y="93.0" font-size="11" fill="#e2e8f0" text-anchor="middle" font-weight="600">訪客 / 會員</text>
+  <text x="165.0" y="108.0" font-size="9" fill="#94a3b8" text-anchor="middle" font-weight="normal">瀏覽器 · Vue SPA</text>
+  <rect x="285" y="72" width="210" height="48" rx="24.0" fill="#0b1220"/>
+  <rect x="285" y="72" width="210" height="48" rx="24.0" fill="rgba(30, 41, 59, 0.50)" stroke="#94a3b8" stroke-width="1.2"/>
+  <text x="390.0" y="93.0" font-size="11" fill="#e2e8f0" text-anchor="middle" font-weight="600">管理員</text>
+  <text x="390.0" y="108.0" font-size="9" fill="#94a3b8" text-anchor="middle" font-weight="normal">設定 · 稽核 · 轉盤廣播</text>
+  <rect x="536" y="298" width="190" height="42" rx="21.0" fill="#0b1220"/>
+  <rect x="536" y="298" width="190" height="42" rx="21.0" fill="rgba(30, 41, 59, 0.50)" stroke="#94a3b8" stroke-width="1.2"/>
+  <text x="631.0" y="316.0" font-size="11" fill="#e2e8f0" text-anchor="middle" font-weight="600">Discord 使用者</text>
+  <text x="631.0" y="331.0" font-size="9" fill="#94a3b8" text-anchor="middle" font-weight="normal">斜線指令 /coin /link</text>
+  <rect x="738" y="298" width="208" height="42" rx="21.0" fill="#0b1220"/>
+  <rect x="738" y="298" width="208" height="42" rx="21.0" fill="rgba(30, 41, 59, 0.50)" stroke="#94a3b8" stroke-width="1.2"/>
+  <text x="842.0" y="316.0" font-size="11" fill="#e2e8f0" text-anchor="middle" font-weight="600">YouTube 聊天室</text>
+  <text x="842.0" y="331.0" font-size="9" fill="#94a3b8" text-anchor="middle" font-weight="normal">直播留言</text>
+  <line x1="165" y1="120" x2="165" y2="150" stroke="#94a3b8" stroke-width="1.2" stroke-opacity="0.9" marker-end="url(#arrow-ext)"/>
+  <line x1="390" y1="120" x2="390" y2="150" stroke="#94a3b8" stroke-width="1.2" stroke-opacity="0.9" marker-end="url(#arrow-ext)"/>
+  <text x="172" y="141" font-size="9" fill="#64748b" text-anchor="start" font-weight="normal">瀏覽</text>
+  <text x="397" y="141" font-size="9" fill="#64748b" text-anchor="start" font-weight="normal">管理</text>
+  <rect x="40" y="150" width="1360" height="150" rx="10" fill="rgba(8, 51, 68, 0.40)" stroke="#22d3ee" stroke-width="1.2" stroke-opacity="0.75"/>
+  <text x="56" y="173" font-size="11" fill="#22d3ee" text-anchor="start" font-weight="700" letter-spacing="1.4">WEB EXPERIENCE</text>
+  <text x="1384" y="173" font-size="9" fill="#64748b" text-anchor="end" font-weight="normal">web/ · Vue 3 + TypeScript · Vite 7 · vue-router 4 · 17 條路由</text>
+  <rect x="60" y="178" width="280" height="52" rx="6" fill="#0b1220"/>
+  <rect x="60" y="178" width="280" height="52" rx="6" fill="rgba(8, 51, 68, 0.40)" stroke="#22d3ee" stroke-width="1.2"/>
+  <text x="72" y="195" font-size="11.5" fill="#e2e8f0" text-anchor="start" font-weight="600">SPA 入口</text>
+  <text x="72" y="209.0" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">web/main.ts · App.vue · router.ts</text>
+  <text x="72" y="221.35" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">createWebHistory 路由表</text>
+  <rect x="360" y="178" width="300" height="52" rx="6" fill="#0b1220"/>
+  <rect x="360" y="178" width="300" height="52" rx="6" fill="rgba(8, 51, 68, 0.40)" stroke="#22d3ee" stroke-width="1.2"/>
+  <text x="372" y="195" font-size="11.5" fill="#e2e8f0" text-anchor="start" font-weight="600">公開頁面</text>
+  <text x="372" y="209.0" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">Welcome · Server · Vod · Penalty</text>
+  <text x="372" y="221.35" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">Wheel · Contact · ToS / Privacy</text>
+  <rect x="680" y="178" width="290" height="52" rx="6" fill="#0b1220"/>
+  <rect x="680" y="178" width="290" height="52" rx="6" fill="rgba(8, 51, 68, 0.40)" stroke="#22d3ee" stroke-width="1.2"/>
+  <text x="692" y="195" font-size="11.5" fill="#e2e8f0" text-anchor="start" font-weight="600">會員頁面</text>
+  <text x="692" y="209.0" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">Profile · Leaderboard · Link</text>
+  <text x="692" y="221.35" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">/auth/callback</text>
+  <rect x="990" y="178" width="390" height="52" rx="6" fill="#0b1220"/>
+  <rect x="990" y="178" width="390" height="52" rx="6" fill="rgba(8, 51, 68, 0.40)" stroke="#22d3ee" stroke-width="1.2"/>
+  <text x="1002" y="195" font-size="11.5" fill="#e2e8f0" text-anchor="start" font-weight="600">管理頁面</text>
+  <text x="1002" y="209.0" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">Setting（設定 · 備份 · 頻道 · 監聽授權）</text>
+  <text x="1002" y="221.35" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">Settings/Audit（稽核紀錄檢視）</text>
+  <line x1="342" y1="204" x2="358" y2="204" stroke="#22d3ee" stroke-width="1.2" stroke-opacity="0.9" marker-end="url(#arrow-frontend)"/>
+  <line x1="662" y1="204" x2="678" y2="204" stroke="#22d3ee" stroke-width="1.2" stroke-opacity="0.9" marker-end="url(#arrow-frontend)"/>
+  <line x1="972" y1="204" x2="988" y2="204" stroke="#22d3ee" stroke-width="1.2" stroke-opacity="0.9" marker-end="url(#arrow-frontend)"/>
+  <rect x="60" y="240" width="640" height="48" rx="6" fill="#0b1220"/>
+  <rect x="60" y="240" width="640" height="48" rx="6" fill="rgba(8, 51, 68, 0.40)" stroke="#22d3ee" stroke-width="1.2"/>
+  <text x="72" y="257" font-size="11.5" fill="#e2e8f0" text-anchor="start" font-weight="600">web/composables/*</text>
+  <text x="72" y="271.0" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">axios 邊界 api()（只走 /v1）· session · viewMode · profile · appVersion</text>
+  <rect x="720" y="240" width="660" height="48" rx="6" fill="#0b1220"/>
+  <rect x="720" y="240" width="660" height="48" rx="6" fill="rgba(8, 51, 68, 0.40)" stroke="#22d3ee" stroke-width="1.2"/>
+  <text x="732" y="257" font-size="11.5" fill="#e2e8f0" text-anchor="start" font-weight="600">web/components/*</text>
+  <text x="732" y="271.0" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">70 個 Vue 元件（分頁 · 表格 · 表單 · 圖表 · 彈窗）</text>
+  <rect x="40" y="370" width="460" height="480" rx="10" fill="rgba(6, 78, 59, 0.40)" stroke="#34d399" stroke-width="1.2" stroke-opacity="0.75"/>
+  <text x="56" y="393" font-size="11" fill="#34d399" text-anchor="start" font-weight="700" letter-spacing="1.4">WEB API</text>
+  <text x="484" y="393" font-size="9" fill="#64748b" text-anchor="end" font-weight="normal">src/webpage/ · 35 條 /v1 路由</text>
+  <rect x="56" y="406" width="428" height="64" rx="6" fill="#0b1220"/>
+  <rect x="56" y="406" width="428" height="64" rx="6" fill="rgba(6, 78, 59, 0.40)" stroke="#34d399" stroke-width="1.2"/>
+  <text x="68" y="423" font-size="11.5" fill="#e2e8f0" text-anchor="start" font-weight="600">webpage::run</text>
+  <text x="68" y="437.0" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">actix-web 4 · 0.0.0.0:8080</text>
+  <text x="68" y="449.35" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">CORS: mercuryland.pp.ua · localhost:5173</text>
+  <text x="68" y="461.7" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">mod.rs 註冊 35 條路由 · 交易包裝 with_transaction_value_audited()</text>
+  <rect x="56" y="482" width="208" height="64" rx="6" fill="#0b1220"/>
+  <rect x="56" y="482" width="208" height="64" rx="6" fill="rgba(6, 78, 59, 0.40)" stroke="#34d399" stroke-width="1.2"/>
+  <text x="68" y="499" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">auth（登入 · 綁定）</text>
+  <text x="68" y="513.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">discord_oauth · google · link</text>
+  <text x="68" y="524.5" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">login · logout · tick</text>
+  <rect x="276" y="482" width="208" height="64" rx="6" fill="#0b1220"/>
+  <rect x="276" y="482" width="208" height="64" rx="6" fill="rgba(6, 78, 59, 0.40)" stroke="#34d399" stroke-width="1.2"/>
+  <text x="288" y="499" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">penalty（懲罰）</text>
+  <text x="288" y="513.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">list · detail · insert · update</text>
+  <text x="288" y="524.5" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">update_detail · update_history</text>
+  <text x="288" y="536.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">delete</text>
+  <rect x="56" y="554" width="208" height="64" rx="6" fill="#0b1220"/>
+  <rect x="56" y="554" width="208" height="64" rx="6" fill="rgba(6, 78, 59, 0.40)" stroke="#34d399" stroke-width="1.2"/>
+  <text x="68" y="571" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">video（VOD）</text>
+  <text x="68" y="585.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">list · insert · update · delete</text>
+  <text x="68" y="596.5" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">metadata · upload</text>
+  <rect x="276" y="554" width="208" height="64" rx="6" fill="#0b1220"/>
+  <rect x="276" y="554" width="208" height="64" rx="6" fill="rgba(6, 78, 59, 0.40)" stroke="#34d399" stroke-width="1.2"/>
+  <text x="288" y="571" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">wheel（轉盤）</text>
+  <text x="288" y="585.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">wheel/submit → 抽出懲罰</text>
+  <text x="288" y="596.5" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">寫入 penalty 並廣播 Discord</text>
+  <rect x="56" y="626" width="208" height="64" rx="6" fill="#0b1220"/>
+  <rect x="56" y="626" width="208" height="64" rx="6" fill="rgba(6, 78, 59, 0.40)" stroke="#34d399" stroke-width="1.2"/>
+  <text x="68" y="643" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">leaderboard（排行）</text>
+  <text x="68" y="657.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">leaderboard/get</text>
+  <text x="68" y="668.5" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">水星幣前 50 名</text>
+  <rect x="276" y="626" width="208" height="64" rx="6" fill="#0b1220"/>
+  <rect x="276" y="626" width="208" height="64" rx="6" fill="rgba(6, 78, 59, 0.40)" stroke="#34d399" stroke-width="1.2"/>
+  <text x="288" y="643" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">profile（個人頁）</text>
+  <text x="288" y="657.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">profile/me</text>
+  <text x="288" y="668.5" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">profile/transactions 金幣存摺</text>
+  <rect x="56" y="698" width="208" height="64" rx="6" fill="#0b1220"/>
+  <rect x="56" y="698" width="208" height="64" rx="6" fill="rgba(6, 78, 59, 0.40)" stroke="#34d399" stroke-width="1.2"/>
+  <text x="68" y="715" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">setting（設定）</text>
+  <text x="68" y="729.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">get · set · backup</text>
+  <text x="68" y="740.5" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">data/config.json · 資料庫備份</text>
+  <rect x="276" y="698" width="208" height="64" rx="6" fill="#0b1220"/>
+  <rect x="276" y="698" width="208" height="64" rx="6" fill="rgba(6, 78, 59, 0.40)" stroke="#34d399" stroke-width="1.2"/>
+  <text x="288" y="715" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">image（圖片）</text>
+  <text x="288" y="729.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">upload · get</text>
+  <text x="288" y="740.5" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">懲罰／VOD 截圖證據</text>
+  <rect x="56" y="770" width="208" height="64" rx="6" fill="#0b1220"/>
+  <rect x="56" y="770" width="208" height="64" rx="6" fill="rgba(6, 78, 59, 0.40)" stroke="#34d399" stroke-width="1.2"/>
+  <text x="68" y="787" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">audit（稽核）</text>
+  <text x="68" y="801.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">list · actors</text>
+  <text x="68" y="812.5" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">logs/ 查詢 · Discord 身分解析</text>
+  <rect x="276" y="770" width="208" height="64" rx="6" fill="#0b1220"/>
+  <rect x="276" y="770" width="208" height="64" rx="6" fill="rgba(6, 78, 59, 0.40)" stroke="#34d399" stroke-width="1.2"/>
+  <text x="288" y="787" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">ping</text>
+  <text x="288" y="801.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">/v1/ping（版本 · 狀態）</text>
+  <rect x="520" y="370" width="410" height="420" rx="10" fill="rgba(251, 146, 60, 0.22)" stroke="#fb923c" stroke-width="1.2" stroke-opacity="0.75"/>
+  <text x="536" y="393" font-size="11" fill="#fb923c" text-anchor="start" font-weight="700" letter-spacing="1.4">COMMUNITY SERVICES</text>
+  <text x="914" y="393" font-size="9" fill="#64748b" text-anchor="end" font-weight="normal">src/discord/ · src/youtube/ · src/coin/</text>
+  <rect x="536" y="406" width="378" height="124" rx="6" fill="#0b1220"/>
+  <rect x="536" y="406" width="378" height="124" rx="6" fill="rgba(251, 146, 60, 0.22)" stroke="#fb923c" stroke-width="1.2"/>
+  <text x="548" y="423" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">discord::run（poise + serenity）</text>
+  <text x="548" y="437.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">9 個頂層指令 · 含子指令共 18 個</text>
+  <text x="548" y="448.5" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">/auth · /coin · /link · /unlink · /give · /refund</text>
+  <text x="548" y="460.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">/purchase（booster · overtime）</text>
+  <text x="548" y="471.5" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">/vote（nominate · revoke · deadline · conclude · clear）</text>
+  <text x="548" y="483.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">/help · /auth 產生 8 碼驗證碼 → 網站驗證碼登入</text>
+  <rect x="536" y="542" width="378" height="94" rx="6" fill="#0b1220"/>
+  <rect x="536" y="542" width="378" height="94" rx="6" fill="rgba(251, 146, 60, 0.22)" stroke="#fb923c" stroke-width="1.2"/>
+  <text x="548" y="559" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">coin/（計幣領域）</text>
+  <text x="548" y="573.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">config.rs 每日上限 · 每則訊息幣值</text>
+  <text x="548" y="584.5" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">youtube.rs 聊天室計幣 · command.rs 指令計幣／購買</text>
+  <text x="548" y="596.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">→ 寫入 coin_transaction + user</text>
+  <rect x="536" y="648" width="378" height="118" rx="6" fill="#0b1220"/>
+  <rect x="536" y="648" width="378" height="118" rx="6" fill="rgba(251, 146, 60, 0.22)" stroke="#fb923c" stroke-width="1.2"/>
+  <text x="548" y="665" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">youtube::run（每 60 秒輪詢）</text>
+  <text x="548" y="679.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">video.rs 查直播狀態 → chat.rs 讀 live chat</text>
+  <text x="548" y="690.5" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">→ coin/youtube.rs 計幣入帳</text>
+  <text x="548" y="702.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">refresh token：data/youtube.secret（admin 授權寫入）</text>
+  <text x="548" y="713.5" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">授權失效即停止計幣，不重啟程序</text>
+  <rect x="1020" y="370" width="380" height="480" rx="10" fill="rgba(30, 41, 59, 0.50)" stroke="#94a3b8" stroke-width="1.2" stroke-opacity="0.75"/>
+  <text x="1036" y="393" font-size="11" fill="#94a3b8" text-anchor="start" font-weight="700" letter-spacing="1.4">EXTERNAL INTEGRATIONS</text>
+  <text x="1384" y="393" font-size="9" fill="#64748b" text-anchor="end" font-weight="normal">第三方</text>
+  <rect x="1036" y="410" width="348" height="70" rx="6" fill="#0b1220"/>
+  <rect x="1036" y="410" width="348" height="70" rx="6" fill="rgba(136, 19, 55, 0.40)" stroke="#fb7185" stroke-width="1.2"/>
+  <text x="1048" y="427" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">Google OAuth2</text>
+  <text x="1048" y="441.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">同一支 OAuth client（YOUTUBE_TOKEN）</text>
+  <text x="1048" y="452.7" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">offline refresh token → data/youtube.secret</text>
+  <rect x="1036" y="500" width="348" height="70" rx="6" fill="#0b1220"/>
+  <rect x="1036" y="500" width="348" height="70" rx="6" fill="rgba(30, 41, 59, 0.50)" stroke="#94a3b8" stroke-width="1.2"/>
+  <text x="1048" y="517" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">Discord API</text>
+  <text x="1048" y="531.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">OAuth2 授權 · Bot Gateway</text>
+  <text x="1048" y="542.7" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">REST（訊息 · 頻道）</text>
+  <rect x="1036" y="590" width="348" height="70" rx="6" fill="#0b1220"/>
+  <rect x="1036" y="590" width="348" height="70" rx="6" fill="rgba(30, 41, 59, 0.50)" stroke="#94a3b8" stroke-width="1.2"/>
+  <text x="1048" y="607" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">YouTube Data API v3</text>
+  <text x="1048" y="621.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">liveBroadcasts · liveChatMessages</text>
+  <text x="1048" y="632.7" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">每 60 秒一次</text>
+  <rect x="1036" y="680" width="348" height="64" rx="6" fill="#0b1220"/>
+  <rect x="1036" y="680" width="348" height="64" rx="6" fill="rgba(30, 41, 59, 0.50)" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,3"/>
+  <text x="1048" y="697" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">Cloudflare（部署）</text>
+  <text x="1048" y="711.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">Pages：前端 · Tunnel：api.mercuryland.pp.ua</text>
+  <rect x="40" y="890" width="880" height="220" rx="10" fill="rgba(76, 29, 149, 0.40)" stroke="#a78bfa" stroke-width="1.2" stroke-opacity="0.75"/>
+  <text x="56" y="913" font-size="11" fill="#a78bfa" text-anchor="start" font-weight="700" letter-spacing="1.4">PERSISTENCE AND AUDIT</text>
+  <text x="904" y="913" font-size="9" fill="#64748b" text-anchor="end" font-weight="normal">src/database/ · src/audit.rs</text>
+  <rect x="56" y="926" width="420" height="86" rx="6" fill="#0b1220"/>
+  <rect x="56" y="926" width="420" height="86" rx="6" fill="rgba(76, 29, 149, 0.40)" stroke="#a78bfa" stroke-width="1.2"/>
+  <text x="68" y="943" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">SQLite · data/sqlite.db</text>
+  <text x="68" y="957.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">WAL · r2d2 連線池（上限 10）</text>
+  <text x="68" y="968.7" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">user · coin_transaction · penalty · video</text>
+  <text x="68" y="980.4" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">image · config · link_cooldown · migration</text>
+  <rect x="492" y="926" width="412" height="86" rx="6" fill="#0b1220"/>
+  <rect x="492" y="926" width="412" height="86" rx="6" fill="rgba(76, 29, 149, 0.40)" stroke="#a78bfa" stroke-width="1.2"/>
+  <text x="504" y="943" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">audit · src/audit.rs（crate 根）</text>
+  <text x="504" y="957.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">logs/YYYY-MM-DD.log → 隔日壓成 .log.gz</text>
+  <text x="504" y="968.7" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">maintenance_loop：release_stale → compress → prune</text>
+  <text x="504" y="980.4" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">writer 只寫當日 handle（日期變就換檔）</text>
+  <rect x="56" y="1026" width="848" height="56" rx="6" fill="#0b1220"/>
+  <rect x="56" y="1026" width="848" height="56" rx="6" fill="rgba(76, 29, 149, 0.40)" stroke="#a78bfa" stroke-width="1.2"/>
+  <text x="68" y="1043" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">寫入路徑</text>
+  <text x="68" y="1057.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">handler → with_transaction_value_audited → commit → audit::record()</text>
+  <text x="68" y="1068.7" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">database/ 只放 SQL；稽核記錄由 handler 產生（commit 成功後才寫）</text>
+  <rect x="940" y="890" width="460" height="220" rx="10" fill="rgba(30, 41, 59, 0.35)" stroke="#64748b" stroke-width="1.2" stroke-opacity="0.75" stroke-dasharray="8,4"/>
+  <text x="956" y="913" font-size="11" fill="#64748b" text-anchor="start" font-weight="700" letter-spacing="1.4">已停用 · 2026-11</text>
+  <text x="1384" y="913" font-size="9" fill="#64748b" text-anchor="end" font-weight="normal">不編譯</text>
+  <rect x="956" y="926" width="428" height="86" rx="6" fill="#0b1220"/>
+  <rect x="956" y="926" width="428" height="86" rx="6" fill="rgba(30, 41, 59, 0.35)" stroke="#64748b" stroke-width="1.2" stroke-dasharray="4,3"/>
+  <text x="968" y="943" font-size="10.5" fill="#e2e8f0" text-anchor="start" font-weight="600">匿名頻道（anonymous）</text>
+  <text x="968" y="957.0" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">webpage/anonymous/ · database/anonymous.rs</text>
+  <text x="968" y="968.7" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">discord/anonymous.rs · setting/Anonymous.vue</text>
+  <text x="968" y="980.4" font-size="9" fill="#94a3b8" text-anchor="start" font-weight="normal">檔案保留供參考，不納入編譯</text>
+  <line x1="270" y1="300" x2="270" y2="370" stroke="#34d399" stroke-width="1.2" stroke-opacity="0.9" marker-end="url(#arrow-backend)"/>
+  <text x="282" y="344" font-size="9" fill="#34d399" text-anchor="start" font-weight="normal">axios api() · /v1/*</text>
+  <line x1="631" y1="340" x2="631" y2="370" stroke="#fb923c" stroke-width="1.2" stroke-opacity="0.9" marker-end="url(#arrow-coin)"/>
+  <line x1="842" y1="340" x2="842" y2="370" stroke="#fb923c" stroke-width="1.2" stroke-opacity="0.9" marker-end="url(#arrow-coin)"/>
+  <path d="M 492 370 L 492 356 L 1205 356 L 1205 410" fill="none" stroke="#fb7185" stroke-width="1.2" stroke-opacity="0.9" stroke-dasharray="5,4" marker-end="url(#arrow-oauth)"/>
+  <text x="958" y="350" font-size="9" fill="#fb7185" text-anchor="start" font-weight="normal">Google OAuth2 授權流程（admin-only）</text>
+  <line x1="914" y1="468" x2="1036" y2="535" stroke="#fb923c" stroke-width="1.2" stroke-opacity="0.9" marker-end="url(#arrow-coin)"/>
+  <text x="936" y="494" font-size="8.5" fill="#fb923c" text-anchor="start" font-weight="normal">Gateway · REST</text>
+  <line x1="914" y1="707" x2="1036" y2="625" stroke="#fb923c" stroke-width="1.2" stroke-opacity="0.9" marker-end="url(#arrow-coin)"/>
+  <text x="936" y="674" font-size="8.5" fill="#fb923c" text-anchor="start" font-weight="normal">Data API v3</text>
+  <line x1="270" y1="850" x2="270" y2="890" stroke="#a78bfa" stroke-width="1.2" stroke-opacity="0.9" marker-end="url(#arrow-db)"/>
+  <text x="282" y="876" font-size="8.5" fill="#a78bfa" text-anchor="start" font-weight="normal">交易寫入 + 稽核</text>
+  <line x1="735" y1="790" x2="735" y2="890" stroke="#a78bfa" stroke-width="1.2" stroke-opacity="0.9" marker-end="url(#arrow-db)"/>
+  <text x="747" y="850" font-size="8.5" fill="#a78bfa" text-anchor="start" font-weight="normal">計幣 · 購買 · 稽核</text>
+  <rect x="40" y="1136" width="1360" height="44" rx="8" fill="rgba(15,23,42,0.6)" stroke="#1e293b" stroke-width="1"/>
+  <rect x="60" y="1152" width="14" height="12" rx="3" fill="rgba(8, 51, 68, 0.40)" stroke="#22d3ee" stroke-width="1.2"/>
+  <text x="82" y="1162" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">前端 Vue</text>
+  <rect x="136.56" y="1152" width="14" height="12" rx="3" fill="rgba(6, 78, 59, 0.40)" stroke="#34d399" stroke-width="1.2"/>
+  <text x="158.56" y="1162" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">後端 Rust</text>
+  <rect x="219.01" y="1152" width="14" height="12" rx="3" fill="rgba(251, 146, 60, 0.22)" stroke="#fb923c" stroke-width="1.2"/>
+  <text x="241.01" y="1162" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">社群 / 計幣</text>
+  <rect x="308.68" y="1152" width="14" height="12" rx="3" fill="rgba(76, 29, 149, 0.40)" stroke="#a78bfa" stroke-width="1.2"/>
+  <text x="330.68" y="1162" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">資料庫 / 稽核</text>
+  <rect x="407.85" y="1152" width="14" height="12" rx="3" fill="rgba(30, 41, 59, 0.50)" stroke="#94a3b8" stroke-width="1.2"/>
+  <text x="429.85" y="1162" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">外部服務</text>
+  <rect x="479.85" y="1152" width="14" height="12" rx="3" fill="rgba(136, 19, 55, 0.40)" stroke="#fb7185" stroke-width="1.2" stroke-dasharray="4,3"/>
+  <text x="501.85" y="1162" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">OAuth2 授權流程</text>
+  <rect x="593.08" y="1152" width="14" height="12" rx="3" fill="rgba(30, 41, 59, 0.35)" stroke="#64748b" stroke-width="1.2" stroke-dasharray="4,3"/>
+  <text x="615.08" y="1162" font-size="9.5" fill="#94a3b8" text-anchor="start" font-weight="normal">已停用（不編譯）</text>
+</svg>
