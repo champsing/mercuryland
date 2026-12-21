@@ -44,7 +44,7 @@ async function confirmUnlink() {
 
 <template>
     <section
-        class="flex flex-1 flex-col rounded-2xl border border-white/10 bg-white/5 p-6 text-slate-100"
+        class="flex flex-1 flex-col rounded-2xl border border-white/10 bg-white/5 p-6 pb-4 text-slate-100"
         aria-label="YouTube 頻道綁定"
     >
         <div class="flex items-center justify-between gap-3">

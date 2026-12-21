@@ -12,7 +12,7 @@ const earnRows: { label: string; base: number; sponsor: number }[] = [
 
 <template>
     <section
-        class="flex flex-col rounded-2xl border border-white/10 bg-white/5 p-6 text-slate-100"
+        class="flex flex-col rounded-2xl border border-white/10 bg-white/5 p-6 pb-4 text-slate-100"
         aria-label="水星幣"
     >
         <h2 class="text-lg font-semibold">水星幣</h2>
