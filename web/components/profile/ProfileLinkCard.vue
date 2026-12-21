@@ -71,7 +71,7 @@ async function confirmUnlink() {
         </div>
 
         <!-- Linked: render the bound channel as a small identity row. -->
-        <div v-if="linked" class="mt-3 flex items-center gap-3">
+        <div v-if="linked" class="mt-5 flex items-center gap-3">
             <img
                 v-if="me.youtube?.thumbnail_url"
                 :src="me.youtube.thumbnail_url"
@@ -117,7 +117,7 @@ async function confirmUnlink() {
         <!-- Not linked: keep the simple status line. -->
         <p
             v-else
-            class="mt-3 flex items-center gap-1.5 text-sm font-medium text-zinc-400"
+            class="mt-5 flex items-center gap-1.5 text-sm font-medium text-zinc-400"
             role="status"
         >
             <VaIcon name="link_off" size="small" aria-hidden="true" />
