@@ -112,7 +112,7 @@
 
 | 類別     | 技術                                                                        |
 | -------- | --------------------------------------------------------------------------- |
-| Web      | actix-web 4.9（actix-cors、actix-files、actix-multipart）                   |
+| Web      | actix-web 4.9（actix-cors、actix-multipart）                               |
 | 資料庫   | rusqlite 0.32（bundled SQLite）、r2d2 + r2d2_sqlite、sea-query 0.32         |
 | Discord  | poise 0.6.1、serenity 0.12.4                                                |
 | YouTube  | google-youtube3 6.0、yup_oauth2（authorized user refresh token）、reqwest   |

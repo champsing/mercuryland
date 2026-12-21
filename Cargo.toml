@@ -16,7 +16,6 @@ actix-web = { version = "4.22", default-features = false, features = [
     "compat",
     "ws",
 ] }
-actix-files = "0.6"
 actix-cors = "0.7"
 actix-multipart = "0.6"
 # serialization
@@ -63,9 +62,7 @@ tempfile = "3.0"
 chrono = { version = "0.4", features = ["serde"] }
 time = { version = "0.3", features = ["formatting", "parsing"] }
 itertools = "0.13"
-phf = { version = "0.13", features = ["macros"] }
 futures-util = "0.3"
 flate2 = "1"
-ctrlc = "3.5.2"
 crypto-bigint = "0.7.3"
 crypto-primes = "0.7.2"
