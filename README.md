@@ -3,7 +3,7 @@
 > 水星人的夢幻樂園 — 惡靈 Oreki（Mercury Man）粉絲社群官方網站
 
 [![Version](https://img.shields.io/badge/version-2.27.3-blue)](https://github.com/champsing/mercuryland)
-[![License](https://img.shields.io/badge/license-Apache%202.0-green)](./LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](./LICENSE)
 [![Website](https://img.shields.io/badge/website-mercuryland.pp.ua-brightgreen)](https://mercuryland.pp.ua)
 [![Check](https://github.com/champsing/mercuryland/actions/workflows/check.yml/badge.svg)](https://github.com/champsing/mercuryland/actions/workflows/check.yml)
 [![Publish](https://github.com/champsing/mercuryland/actions/workflows/publish.yml/badge.svg)](https://github.com/champsing/mercuryland/actions/workflows/publish.yml)
@@ -975,7 +975,7 @@ JWT 簽署金鑰在每次啟動時隨機產生，重啟後所有既有 token 立
 
 ## 授權
 
-本專案採用 [Apache License 2.0](./LICENSE) 釋出。
+本專案採用 [MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE) 釋出 — 除 Anthropic, PBC 及其關聯方與其爬蟲／模型之外，其餘所有人皆享有 MIT 式的寬鬆授權。此授權屬於 source-available，並非 OSI 認可的開源授權。
 
 ---
 

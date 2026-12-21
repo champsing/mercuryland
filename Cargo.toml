@@ -2,6 +2,7 @@
 name = "mercury_land"
 version = "2.29.0"
 authors = ["logicfan", "champsing"]
+license-file = "LICENSE"
 edition = "2024"
 
 [dependencies]

@@ -9,7 +9,7 @@ This file guides Claude Code or other AI coding agents when working in this repo
 - Frontend: Vue 3 (`<script setup>` SFC) + TypeScript, Vite 7, vue-router 4, Vuestic UI 1.10 (dark theme), Tailwind CSS 3 + SCSS, axios, vue-echarts/echarts, @vicons.
 - Backend: Rust (edition 2024), actix-web 4, rusqlite 0.32 (bundled SQLite) + r2d2 + sea-query, poise/serenity (Discord), google-youtube3 (YouTube Data API v3), JWT (HMAC-SHA256).
 - Database: single SQLite file `data/sqlite.db`, WAL mode, migrations via `PRAGMA user_version` (currently v14). `PRAGMA foreign_keys=ON` is enabled per connection, though no FK constraints are declared yet.
-- License: Apache 2.0.
+- License: MIT + NO CLAUDE License (MITNC-1.0) — source-available, not OSI open source.
 
 ## Commands
 
