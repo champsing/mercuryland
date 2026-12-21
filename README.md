@@ -2,7 +2,7 @@
 
 > 水星人的夢幻樂園 — 惡靈 Oreki（Mercury Man）粉絲社群官方網站
 
-[![Version](https://img.shields.io/badge/version-2.27.3-blue)](https://github.com/champsing/mercuryland)
+[![Version](https://img.shields.io/badge/version-2.29.0-blue)](https://github.com/champsing/mercuryland)
 [![License](https://img.shields.io/badge/license-Apache%202.0-green)](./LICENSE)
 [![Website](https://img.shields.io/badge/website-mercuryland.pp.ua-brightgreen)](https://mercuryland.pp.ua)
 [![Check](https://github.com/champsing/mercuryland/actions/workflows/check.yml/badge.svg)](https://github.com/champsing/mercuryland/actions/workflows/check.yml)
@@ -40,7 +40,6 @@
 - [專案架構](#專案架構)
 - [技術棧](#技術棧)
 - [功能總覽](#功能總覽)
-- [前端頁面](#前端頁面)
 - [API 文件](#api-文件)
 - [Discord 指令](#discord-指令)
 - [資料庫結構](#資料庫結構)
@@ -66,29 +65,18 @@
 
 > 點圖開完整 HTML 檢視。向量原檔是 `docs/architecture.svg`，由 `python3 docs/gen_architecture.py` 產生（版號、路由數、指令數、檔案數都從 repo 現況讀，改完程式碼重跑即可）。
 
-```
-+--------------------------------------------------------------+
-|                        mercury_land                          |
-|                     data/sqlite.db                           |
-|              SQLite (WAL) + r2d2 連線池（上限 10）             |
-+--------------------------------------------------------------+
-        |                  |                    |
-        v                  v                    v
-+---------------+  +----------------+  +---------------------+
-|  webpage::run |  |  discord::run  |  |    youtube::run     |
-|  actix-web 4  |  | poise/serenity |  | YouTube Data API v3 |
-|  HTTP :8080   |  |  9 個頂層指令  |  | 直播聊天室監聽 (60s)  |
-|  35 條 API    |  |  18 個含子指令  |  | 水星幣即時計幣       |
-+---------------+  +----------------+  +---------------------+
-```
-
-- 三個任務由 `src/main.rs` 以 `tokio::spawn` 啟動；任一任務失敗時會記錄錯誤，並在 60 秒後重啟。
+- 三個任務由 `src/main.rs` 以 `tokio::spawn` 並行啟動（Web `webpage::run`、Discord `discord::run`、YouTube `youtube::run`），任一任務失敗會記錄錯誤並在 60 秒後重啟。
 - 收到 Ctrl+C 時，Web 伺服器會停止接受新請求並優雅關機。
 - 三個任務共用同一個 SQLite 連線池與 `data/` 執行期資料。
 
 ---
 
 ## 技術棧
+
+前端 Vue 3 + TypeScript + Vite + Vuestic UI + Tailwind；後端 Rust + actix-web + SQLite（rusqlite）。完整版本與資料庫設定見下方展開頁。
+
+<details>
+<summary>完整技術棧與資料庫設定</summary>
 
 ### 前端（`web/`）
 
@@ -129,6 +117,8 @@
 | 連線池   | r2d2，最大 10 條連線；另有未關閉連線的除錯追蹤                |
 | 版本管理 | `PRAGMA user_version`，目前 **v16**；依序套用 16 個遷移       |
 | 約束     | 已開啟 `PRAGMA foreign_keys=ON`；目前尚無 FOREIGN KEY 宣告    |
+
+</details>
 
 ---
 
@@ -180,8 +170,14 @@
 
 - 詳細內容以 HTML 儲存，支援圖片上傳與嵌入內容；編輯器包含圖片、Steam、YouTube 與自訂語法工具。
 - 歷史紀錄以 JSON 陣列保存，詳情頁以時間軸呈現。
+
+<details>
+<summary>懲罰技術細節</summary>
+
 - 每次刪除都會把後續懲罰重新壓縮成連續 id，因此 id 會位移；前端不應跨變更快取 id，刪除或更新後必須重新載入清單（清單載入失敗而過期時，管理員的編輯按鈕會停用）。
 - `GET /v1/penalty/list` 以 `?limit=&offset=` 分頁並回傳 `X-Total-Count`；每筆資料都含完整 `detail` 與 `history`，前端以每頁 500 筆在背景載入全部。
+
+</details>
 
 ### 幸運轉盤（Wheel）
 
@@ -223,7 +219,12 @@
 | 頻道設定   | 讀寫 `config` 表中的五個 Discord／YouTube 設定值       |
 | 匿名頻道   | **已停用**（設定頁保留灰色停用卡片；後端模組不再編譯） |
 
+<details>
+<summary>管理設定頁細節</summary>
+
 管理設定頁使用新的玻璃卡片版面（`SettingCard`），在手機上會自動堆疊為單欄。桌面版維持三欄，稽核紀錄卡片位於頻道設定卡片的正下方。「稽核紀錄」卡片會開啟 `/settings/audit`（不在主導覽列中）；該頁提供日期區間、分類、Actor 與 Action 篩選，可展開單筆紀錄檢視變更前後的 JSON 內容，並以每次 100 筆分頁載入、「載入更多」續讀。Actor 欄位會依平台顯示頭像與名稱（Discord 帳號名稱或 YouTube 頻道名稱），並以 Discord／YouTube／管理員圖示標示來源；`actor.kind` 為 `system` 的紀錄不查頭像，改顯示終端機頭像與齒輪來源圖示，名稱為 `系統：<id>`（`id` 為原始服務識別碼，例如 `系統：youtube_listener`）。此頁僅限管理員使用。頁首會顯示前端建置版本（`<package 版本>-<UTC+8 的 YYYYMMDD>+<build UNIX 時間戳>`，由 Vite 寫入 `<head>` 的 `app-version` meta）；頁尾「保留一切權利」旁的 ⓘ 也會開啟「關於」視窗顯示同一個版本。
+
+</details>
 
 ### 其他頁面
 
@@ -231,9 +232,8 @@
 - **服務條款 / 隱私權政策**：`/tos`、`/privacy`。
 - **404**：所有未匹配路徑顯示 `NotFound.vue`。
 
----
-
-## 前端頁面
+<details>
+<summary>前端路由一覽（15 個頁面路由）</summary>
 
 | 路由              | 頁面        | 說明                                                                 |
 | ----------------- | ----------- | -------------------------------------------------------------------- |
@@ -255,6 +255,8 @@
 
 > 路由定義在 `web/router.ts`，共 15 個頁面路由，另有 `/setting` → `/settings` 的重新導向與 1 個 catch-all。
 
+</details>
+
 ---
 
 ## API 文件
@@ -266,6 +268,9 @@
 - `https://www.mercuryland.pp.ua`
 
 管理員路由需要驗證 JWT，且 token 必須帶有 `admin: true` claim（例如 `admin: false` 的普通使用者 token 會被拒絕）。驗證方式依 handler 而異：`/v1/setting/*`、`/v1/audit/*` 使用 `Authorization: Bearer <token>`；VOD、懲罰、轉盤與圖片上傳則讀取請求 body／multipart 中的 `token` 欄位。前端 axios 攔截器會在非白名單請求自動加上 Bearer；白名單包含 penalty list、penalty detail、video list、leaderboard、auth login、auth logout 與 ping。
+
+<details>
+<summary>API 端點總表（35 條 /v1 路由）</summary>
 
 ### 認證
 
@@ -353,11 +358,16 @@
 
 > 已註冊路由共 **35 條**。管理員判定方式：管理員 API 只接受 JWT 中 `admin: true` 的 claim；此 claim 於登入時依 `data/config.json` 的 `discord.admin` 清單計算，並在每次 `/v1/auth/tick` 續期時重新計算。
 
+</details>
+
 ---
 
 ## Discord 指令
 
 機器人以 poise / serenity 實作，使用全域斜線指令，指令描述與回應皆為繁體中文。共有 9 個頂層指令、18 個含子指令。
+
+<details>
+<summary>指令一覽（9 個頂層指令、18 個含子指令）</summary>
 
 | 指令                 | 說明                                                                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -380,9 +390,14 @@
 
 > `/link` 指令本身不再有 poise 冷卻，改由伺服器端擋：綁定成功時寫入 `link_cooldown`，同一個 Discord 帳號 2 小時內不能再綁定（解綁也一樣），冷卻中會以 ephemeral 訊息提示剩餘時間。YouTube 聊天室也支援文字指令 `/purchase booster <等級> <內容>`，由監聽器直接處理。
 
+</details>
+
 ---
 
 ## 資料庫結構
+
+<details>
+<summary>資料表結構（Schema v16）</summary>
 
 Schema 由 `src/database/migration/` 中的 **16 個已套用遷移**（v1 → v16）管理；啟動時比對 `PRAGMA user_version`，自動執行尚未套用的版本。連線已開啟 `PRAGMA foreign_keys=ON`，但目前沒有實際的 FOREIGN KEY 宣告。
 
@@ -479,6 +494,8 @@ Schema 由 `src/database/migration/` 中的 **16 個已套用遷移**（v1 → v
 
 > 原始匿名內容在 v12 已從資料庫移除；實際內容保存在 Discord 的匿名 Embed，資料庫只保留作者與時間中繼資料。
 
+</details>
+
 ---
 
 ## 水星幣經濟
@@ -493,6 +510,9 @@ Schema 由 `src/database/migration/` 中的 **16 個已套用遷移**（v1 → v
 
 - 每位觀眾每 30 秒最多計入一則訊息。
 - 每日額度在跨日後重置。
+
+<details>
+<summary>加倍卡與加班台時數</summary>
 
 ### 懲罰加倍卡（Booster）
 
@@ -519,9 +539,16 @@ Schema 由 `src/database/migration/` 中的 **16 個已套用遷移**（v1 → v
 
 > 購買管道：Discord 的 `/purchase booster` 與 `/purchase overtime`；YouTube 聊天室另外支援文字指令 `/purchase booster <等級> <內容>`。
 
+</details>
+
 ---
 
 ## 身分驗證
+
+身分驗證使用 Discord OAuth2 授權碼流程，管理員名單來自 `data/config.json` 的 `discord.admin`；完整登入、頻道連結與監聽器授權流程見下方展開頁。
+
+<details>
+<summary>登入流程、頻道連結與監聽器授權細節</summary>
 
 本專案使用 Discord OAuth2（Authorization Code Flow）登入：
 
@@ -556,6 +583,8 @@ YouTube 監聽器不再使用 OAuth2 Device Flow（私訊驗證碼），改用 *
 1. 管理員在網站設定頁按「授權 YouTube 監聽器」，前端呼叫 `POST /v1/auth/google/listener/start`（admin only），後端建立一次性 listener state（10 分鐘有效、單次使用）並回傳 Google 授權網址（`scope=youtube.readonly`、`access_type=offline`、`prompt=consent`，確保一定發放 refresh token）。
 2. 完成授權後，callback 交換授權碼並把 refresh token 以 `AuthorizedUserSecret` JSON 格式（`client_id`、`client_secret`、`refresh_token`、`type: authorized_user`，權限 0600、先寫暫存檔再 rename）寫入 `data/youtube.secret`，成功時寫入 `auth.youtube_listener_authorized` 稽核紀錄，並導向 `/link/result?status=ok&listener=1`。
 3. 監聽器啟動時讀取 `data/youtube.secret`（yup_oauth2 的 `AuthorizedUserAuthenticator` 只用 refresh token 換 access token，不會觸發任何互動流程）；檔案不存在或格式無效時會私訊第一位管理員提示重新授權，並由重啟迴圈每 60 秒重試，授權完成後會自動接上新的 token。
+
+</details>
 
 ---
 
@@ -625,6 +654,9 @@ npm run dev
 
 開發時前端 API 會指向 `http://127.0.0.1:8080`（`web/composables/utils.ts` 的 `BASE_URL`）；CORS 已允許 `localhost:5173`。
 
+<details>
+<summary>建置與格式化指令</summary>
+
 ### 建置與格式化
 
 ```sh
@@ -640,6 +672,8 @@ cargo fmt
 npm run format         # Prettier（tabWidth 4）
 ```
 
+</details>
+
 ---
 
 ## 測試
@@ -648,7 +682,7 @@ npm run format         # Prettier（tabWidth 4）
 
 - 使用各模組內的 `#[cfg(test)]` 單元測試。
 - 執行 `cargo test`。
-- 測試涵蓋資料庫遷移（從空白資料庫遷移到 v15、跳過已是最新版本、拒絕未來版本）、水星幣規則、JWT 驗證、設定存取、YouTube 直播 ID 解析等。
+- 測試涵蓋資料庫遷移（從空白資料庫遷移到 v16、跳過已是最新版本、拒絕未來版本）、水星幣規則、JWT 驗證、設定存取、YouTube 直播 ID 解析等。
 
 ### 前端
 
@@ -662,15 +696,16 @@ npx vue-tsc --noEmit
 npm run format:check
 ```
 
-目前共有 **19 個測試檔、212 個測試**。
-
-> `check.yml` 目前執行 Rust 測試、格式檢查、前端型別檢查與建置；**尚未**執行 `npm test`。送出 PR 前請在本機手動跑一次。
+> CI 的 `check.yml` 會執行 `npm test`（以及 Rust 測試、格式檢查與前端型別檢查）。
 
 ---
 
 ## CI/CD
 
 `.github/workflows/` 包含三個 workflow。
+
+<details>
+<summary>CI/CD 流程細節</summary>
 
 ### check.yml（Pull Request）
 
@@ -705,9 +740,14 @@ npm run format:check
 3. 透過 **cloudflared SSH 隧道**上傳至遠端伺服器
 4. 遠端執行 `docker load` 並重啟 compose 服務
 
+</details>
+
 ---
 
 ## 部署
+
+<details>
+<summary>前端與後端部署細節</summary>
 
 ### 前端
 
@@ -723,11 +763,16 @@ npm run format:check
 - `api.mercuryland.pp.ua` 經 Cloudflare Tunnel 反向代理至容器。
 - 部署由 `build.yml` 自動化（cloudflared SSH + `docker load` + 遠端重啟腳本）。
 
+</details>
+
 ---
 
 ## 稽核紀錄（Audit Log）
 
-管理員與機器人的重要寫入操作都會寫入稽核日誌，方便事後追查誰在何時改了什麼。稽核是旁路行為：寫入失敗只會記錄錯誤，**不會讓業務操作失敗**。
+管理員與機器人的重要寫入操作都會寫入稽核日誌，方便事後追查誰在何時改了什麼。稽核是旁路行為：寫入失敗只會記錄錯誤，**不會讓業務操作失敗**。日誌為每日分檔的 JSONL（`logs/{category}-YYYY-MM-DD.log`，已結束的日期自動壓縮為 `.log.gz`）；保留期限：`auth` 3 個月、`coin` 與 `wheel` 6 個月，其餘分類永久保存。
+
+<details>
+<summary>稽核紀錄格式、分類與維運細節</summary>
 
 ### 部署與路徑
 
@@ -830,15 +875,20 @@ compose 片段：
 - 若要長期歸檔，請在清理前把日誌同步到**另一個 R2 前綴**，並在該前綴設定生命週期規則。
 - 不要把日誌加入 `/v1/setting/backup` 的下載內容。
 
+</details>
+
 ---
 
 ## 專案結構
+
+<details>
+<summary>專案目錄結構</summary>
 
 ```
 mercuryland/
 ├── web/                              # Vue 3 前端
 │   ├── main.ts                       # 應用程式進入點（Vuestic、router、全域樣式）
-│   ├── router.ts                     # 14 個頁面路由、/setting → /settings 重新導向、1 個 404 catch-all
+│   ├── router.ts                     # 15 個頁面路由、/setting → /settings 重新導向、1 個 404 catch-all
 │   ├── App.vue                       # 導覽列、登入、footer 與 router-view
 │   ├── Leaderboard.vue               # 水星排行（前 50 名、前三名頒獎台）
 │   ├── NotFound.vue                  # 404 頁面
@@ -884,7 +934,7 @@ mercuryland/
 │   ├── youtube/                      # 直播偵測與聊天室監聽
 │   ├── coin/                         # 水星幣規則與聊天室指令
 │   └── database/                     # SQLite 存取層
-│       └── migration/                # v1 → v15 的 15 個已套用遷移
+│       └── migration/                # v1 → v16 的 16 個已套用遷移
 ├── styles/                           # style.css、va-modal-glass.css、welcome-animations.css
 ├── public/                           # 圖示、歡迎頁圖片、音效、Google 驗證與 .well-known
 ├── data/                             # 執行期資料（sqlite.db、config.json、youtube.secret）
@@ -898,9 +948,14 @@ mercuryland/
 └── tsconfig.json / tsconfig.node.json
 ```
 
+</details>
+
 ---
 
 ## 第三方整合
+
+<details>
+<summary>第三方服務一覽</summary>
 
 | 服務                    | 用途                                                                                                                                                         |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -910,6 +965,8 @@ mercuryland/
 | **Cloudflare Pages**    | 前端靜態託管與自動部署                                                                                                                                       |
 | **Cloudflare Tunnel**   | 後端 SSH 部署隧道與 `api.mercuryland.pp.ua` 反向代理                                                                                                         |
 | **Google Fonts**        | Source Sans Pro、Playfair Display、Material Icons                                                                                                            |
+
+</details>
 
 ---
 
