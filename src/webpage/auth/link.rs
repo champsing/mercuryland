@@ -15,7 +15,7 @@ use crate::{
     },
     database::{link_cooldown, user::User},
     error::ServerError,
-    webpage::with_transaction_value_audited,
+    webpage::{with_transaction_value, with_transaction_value_audited},
 };
 use actix_web::{HttpRequest, HttpResponse, Responder, post, web};
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
@@ -411,6 +411,10 @@ struct LinkStartRequest {
 
 /// `POST /v1/link/start`: create a link intent for the caller and return the
 /// provider's authorize URL. Any logged-in user (not only admins) may call it.
+///
+/// The binding cooldown is enforced here too (not only at bind time), so the
+/// disabled frontend button has a server-side match: a direct POST during the
+/// window is rejected with `409 link_cooldown` before any intent is created.
 #[post("/v1/link/start")]
 pub async fn start_handler(
     req: HttpRequest,
@@ -420,9 +424,23 @@ pub async fn start_handler(
         return Ok(HttpResponse::Forbidden().finish());
     };
 
+    let discord_id = claims.discord_id;
+    let cooling = with_transaction_value(move |transaction| {
+        let now = Utc::now();
+        let last = link_cooldown::last_linked_at(discord_id, transaction)?;
+        Ok(last
+            .and_then(|last| link_cooldown::cooldown_remaining(last, now))
+            .is_some())
+    })
+    .await?;
+
+    if cooling {
+        return Ok(HttpResponse::Conflict().body("link_cooldown"));
+    }
+
     let url = match request.provider {
-        LinkProvider::Discord => start_discord_link(claims.discord_id),
-        LinkProvider::Google => start_google_link(claims.discord_id),
+        LinkProvider::Discord => start_discord_link(discord_id),
+        LinkProvider::Google => start_google_link(discord_id),
     };
 
     match url {
