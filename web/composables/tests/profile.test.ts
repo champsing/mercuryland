@@ -25,7 +25,12 @@ const me = (): ProfileMe => ({
     discord_id: "2799128311044255024",
     coin: 123,
     display: "水星頻道",
-    youtube: { id: "UC_test_channel", name: "水星頻道" },
+    youtube: {
+        id: "UC_test_channel",
+        name: "水星頻道",
+        thumbnail_url: null,
+    },
+    sponsor: false,
     link_cooldown_remaining_secs: 5400,
 });
 

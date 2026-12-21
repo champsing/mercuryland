@@ -1,5 +1,13 @@
 <script setup lang="ts">
-defineProps<{ coin: number }>();
+defineProps<{ coin: number; sponsor: boolean }>();
+
+/** The three chat-based earn rates. `base` is the regular rate and `sponsor`
+ *  is the 頻道會員 rate shown alongside it. */
+const earnRows: { label: string; base: number; sponsor: number }[] = [
+    { label: "每則聊天訊息", base: 1, sponsor: 2 },
+    { label: "每日首訊", base: 10, sponsor: 20 },
+    { label: "每日上限", base: 50, sponsor: 100 },
+];
 </script>
 
 <template>
@@ -16,54 +24,51 @@ defineProps<{ coin: number }>();
         </p>
         <ul class="mt-4 space-y-1.5">
             <li
+                v-for="row in earnRows"
+                :key="row.label"
                 class="flex items-center justify-between gap-3 rounded-xl border border-zinc-700/40 bg-zinc-800/40 px-3 py-2"
             >
-                <span class="text-sm text-zinc-300">每則聊天訊息</span>
-                <span class="flex flex-wrap items-baseline justify-end gap-x-2">
-                    <span class="text-sm font-medium text-zinc-200">
-                        <span class="text-[#5bc6a1] tabular-nums">1</span> 幣
+                <span class="text-sm text-zinc-300">{{ row.label }}</span>
+                <!-- Sponsor (頻道會員): the viewer's own rate is the sponsor
+                     value, so the base is struck through and the sponsor
+                     value becomes the emphasized brand-green number. -->
+                <template v-if="sponsor">
+                    <span
+                        class="flex flex-wrap items-center justify-end gap-x-2"
+                    >
+                        <span
+                            class="text-sm line-through text-zinc-500 tabular-nums"
+                            >{{ row.base }}</span
+                        >
+                        <span class="text-sm font-medium text-zinc-200">
+                            <span class="text-[#5bc6a1] tabular-nums">{{
+                                row.sponsor
+                            }}</span>
+                            幣
+                        </span>
+                        <span
+                            class="inline-flex items-center rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-medium leading-none text-emerald-300"
+                            >贊助者</span
+                        >
                     </span>
-                    <span class="text-xs text-zinc-500">贊助者 2 幣</span>
-                </span>
-            </li>
-            <li
-                class="flex items-center justify-between gap-3 rounded-xl border border-zinc-700/40 bg-zinc-800/40 px-3 py-2"
-            >
-                <span class="text-sm text-zinc-300">每日首訊</span>
-                <span class="flex flex-wrap items-baseline justify-end gap-x-2">
-                    <span class="text-sm font-medium text-zinc-200">
-                        <span class="text-[#5bc6a1] tabular-nums">10</span> 幣
+                </template>
+                <!-- Non-sponsor: keep the original layout with the 「贊助者」
+                     hint shown as secondary text. -->
+                <template v-else>
+                    <span
+                        class="flex flex-wrap items-baseline justify-end gap-x-2"
+                    >
+                        <span class="text-sm font-medium text-zinc-200">
+                            <span class="text-[#5bc6a1] tabular-nums">{{
+                                row.base
+                            }}</span>
+                            幣
+                        </span>
+                        <span class="text-xs text-zinc-500"
+                            >贊助者 {{ row.sponsor }} 幣</span
+                        >
                     </span>
-                    <span class="text-xs text-zinc-500">贊助者 20 幣</span>
-                </span>
-            </li>
-            <li
-                class="flex items-center justify-between gap-3 rounded-xl border border-zinc-700/40 bg-zinc-800/40 px-3 py-2"
-            >
-                <span class="text-sm text-zinc-300">每日上限</span>
-                <span class="flex flex-wrap items-baseline justify-end gap-x-2">
-                    <span class="text-sm font-medium text-zinc-200">
-                        <span class="text-[#5bc6a1] tabular-nums">50</span> 幣
-                    </span>
-                    <span class="text-xs text-zinc-500">贊助者 100 幣</span>
-                </span>
-            </li>
-            <li
-                class="flex items-center justify-between gap-3 rounded-xl border border-zinc-700/40 bg-zinc-800/40 px-3 py-2"
-            >
-                <span class="text-sm text-zinc-300">加倍卡</span>
-                <span class="text-sm font-medium text-zinc-200">
-                    <span class="text-[#5bc6a1] tabular-nums">50–6400</span> 幣
-                </span>
-            </li>
-            <li
-                class="flex items-center justify-between gap-3 rounded-xl border border-zinc-700/40 bg-zinc-800/40 px-3 py-2"
-            >
-                <span class="text-sm text-zinc-300">加班台</span>
-                <span class="text-sm font-medium text-zinc-200">
-                    <span class="text-[#5bc6a1] tabular-nums">1000</span>
-                    幣／小時
-                </span>
+                </template>
             </li>
         </ul>
         <p class="mt-4 text-xs leading-relaxed text-zinc-500">

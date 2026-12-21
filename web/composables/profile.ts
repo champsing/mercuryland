@@ -10,7 +10,17 @@ export interface ProfileMe {
     coin: number;
     display: string;
     /** The YouTube channel bound to the Discord account, if any. */
-    youtube: { id: string; name: string } | null;
+    youtube: {
+        id: string;
+        name: string;
+        /** Channel thumbnail URL from the YouTube Data API, `null` when the
+         *  backend has not populated it yet (the field is being added in
+         *  parallel and may be absent on older responses). */
+        thumbnail_url: string | null;
+    } | null;
+    /** Whether the viewer is a YouTube 頻道會員 (channel member) of the bound
+     *  channel, granting the sponsor earn rates shown on the coin card. */
+    sponsor: boolean;
     /** Seconds left in the binding cooldown, `null` when none is running or
      *  the account has never linked. */
     link_cooldown_remaining_secs: number | null;
