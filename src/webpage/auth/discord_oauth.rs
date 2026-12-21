@@ -416,10 +416,17 @@ async fn link_callback(
         );
     };
 
+    // 頻道頭貼為 best-effort：監聽器尚未授權時 `channel_profile` 回傳 None，
+    // 使用者之後在聊天室留言時監聽器仍會補上頭貼。
+    let thumbnail = crate::youtube::channel_profile(&connection.id)
+        .await
+        .map(|profile| profile.avatar_url);
+
     match link_channel(
         discord_id,
         &connection.id,
         Some(&connection.name),
+        thumbnail.as_deref(),
         "web:discord_connections",
     )
     .await

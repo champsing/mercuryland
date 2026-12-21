@@ -34,6 +34,7 @@ impl CoinChatManager {
         is_sponsor: bool,
         event_type: &String,
         now: DateTime<Utc>,
+        profile_image_url: Option<&str>,
     ) -> Result<(), ServerError> {
         let coin = if is_text_message(event_type) && !self.is_spam(author_id, now) {
             self.reset_quota(now);
@@ -64,6 +65,7 @@ impl CoinChatManager {
                 now,
                 event_type,
                 is_sponsor,
+                profile_image_url,
             )?;
 
             transaction.commit()?;
@@ -122,12 +124,22 @@ fn award_coins(
     now: DateTime<Utc>,
     event_type: &str,
     is_sponsor: bool,
+    profile_image_url: Option<&str>,
 ) -> Result<(User, Option<User>), ServerError> {
     let before = User::by_youtube(author_id, transaction)?;
     let user = if let Some(mut user) = before.clone() {
         user.coin += coin;
         user.updated_at = now;
         user.display = author_name.to_string();
+        // 頭像：只有拿到新值時才覆寫，不把已儲存的網址清成 None。
+        if let Some(url) = profile_image_url {
+            user.youtube_thumbnail = Some(url.to_string());
+        }
+        // 會員：見到會員留言就刷新時間；非會員訊息不清除（會員為月費制，
+        // 由 API 以 30 天窗口判斷是否仍為會員）。
+        if is_sponsor {
+            user.sponsor_seen_at = Some(now);
+        }
         user.update(transaction)?;
         user
     } else {
@@ -138,6 +150,8 @@ fn award_coins(
             coin,
             display: author_name.to_string(),
             updated_at: now,
+            youtube_thumbnail: profile_image_url.map(str::to_string),
+            sponsor_seen_at: is_sponsor.then_some(now),
         };
         user.insert(transaction)?;
         user
@@ -283,6 +297,8 @@ mod tests {
             coin,
             display: String::from("Display"),
             updated_at: Utc::now(),
+            youtube_thumbnail: None,
+            sponsor_seen_at: None,
         }
     }
 
@@ -326,6 +342,7 @@ mod tests {
             now,
             "textMessageEvent",
             false,
+            None,
         )?;
         assert!(before.is_none(), "a new user has no previous state");
         assert!(
@@ -355,6 +372,7 @@ mod tests {
             now,
             "textMessageEvent",
             true,
+            None,
         )?;
         assert!(before.is_some(), "an existing user has a previous state");
         assert_eq!(user.coin, 15);
@@ -366,6 +384,86 @@ mod tests {
         let extra: serde_json::Value =
             serde_json::from_str(rows[0].extra.as_deref().expect("earn carries extra"))?;
         assert_eq!(extra["is_sponsor"], true);
+
+        tran.commit()?;
+        Ok(())
+    }
+
+    #[test]
+    fn award_coins_persists_thumbnail_and_sponsor_seen_at() -> Result<(), ServerError> {
+        let mut conn = Connection::open_in_memory()?;
+        let tran = conn.transaction()?;
+        database::migration::run_migration(&tran)?;
+        tran.commit()?;
+
+        let tran = conn.transaction()?;
+        let now = Utc::now();
+
+        // 會員留言 + 帶頭像：新使用者要同時寫入兩個新欄位。
+        let (user, _) = award_coins(
+            &tran,
+            "channel-sponsor",
+            "Display",
+            10,
+            now,
+            "textMessageEvent",
+            true,
+            Some("https://example.com/avatar.png"),
+        )?;
+        assert_eq!(
+            user.youtube_thumbnail.as_deref(),
+            Some("https://example.com/avatar.png")
+        );
+        assert_eq!(user.sponsor_seen_at, Some(now));
+
+        // 再讀一次確認有真的進資料庫。
+        let reloaded = User::by_youtube("channel-sponsor", &tran)?.expect("row must survive");
+        assert_eq!(
+            reloaded.youtube_thumbnail.as_deref(),
+            Some("https://example.com/avatar.png")
+        );
+        assert_eq!(reloaded.sponsor_seen_at, Some(now));
+
+        // 非會員訊息且沒帶頭像：不能清掉已儲存的頭像或會員時間。
+        let later = now + TimeDelta::minutes(5);
+        let (user, _) = award_coins(
+            &tran,
+            "channel-sponsor",
+            "Display",
+            5,
+            later,
+            "textMessageEvent",
+            false,
+            None,
+        )?;
+        assert_eq!(
+            user.youtube_thumbnail.as_deref(),
+            Some("https://example.com/avatar.png"),
+            "None must not overwrite a stored thumbnail"
+        );
+        assert_eq!(
+            user.sponsor_seen_at,
+            Some(now),
+            "non-sponsor message must not clear sponsor_seen_at"
+        );
+
+        // 會員再次留言刷新 sponsor_seen_at，頭像換新值。
+        let even_later = now + TimeDelta::minutes(10);
+        let (user, _) = award_coins(
+            &tran,
+            "channel-sponsor",
+            "Display",
+            5,
+            even_later,
+            "textMessageEvent",
+            true,
+            Some("https://example.com/avatar2.png"),
+        )?;
+        assert_eq!(
+            user.youtube_thumbnail.as_deref(),
+            Some("https://example.com/avatar2.png")
+        );
+        assert_eq!(user.sponsor_seen_at, Some(even_later));
 
         tran.commit()?;
         Ok(())

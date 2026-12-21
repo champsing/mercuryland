@@ -16,6 +16,10 @@ const props = defineProps<{
     loading: boolean;
     /** Load-more failure message shown above the footer. */
     error: string;
+    /** When `true`, render without the card shell and h2 heading so the list
+     *  can be embedded inside another card (e.g. the shop card's 交易紀錄
+     *  tab). Defaults to `false` for the standalone rendering. */
+    embedded?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -23,14 +27,20 @@ const emit = defineEmits<{
 }>();
 
 const hasMore = computed(() => props.items.length < props.total);
+const wrapperClass = computed(() =>
+    props.embedded
+        ? "flex flex-col"
+        : "flex flex-col rounded-2xl border border-white/10 bg-white/5 p-6 text-slate-100",
+);
 </script>
 
 <template>
-    <section
-        class="flex flex-col rounded-2xl border border-white/10 bg-white/5 p-6 text-slate-100"
-        aria-label="交易紀錄"
+    <component
+        :is="embedded ? 'div' : 'section'"
+        :class="wrapperClass"
+        :aria-label="embedded ? undefined : '交易紀錄'"
     >
-        <h2 class="text-lg font-semibold">交易紀錄</h2>
+        <h2 v-if="!embedded" class="text-lg font-semibold">交易紀錄</h2>
 
         <div
             v-if="!items.length"
@@ -90,5 +100,5 @@ const hasMore = computed(() => props.items.length < props.total);
             {{ loading ? "載入中…" : "載入更多" }}
         </button>
         <p class="mt-3 text-xs text-zinc-500">交易記錄自本功能上線起累計</p>
-    </section>
+    </component>
 </template>

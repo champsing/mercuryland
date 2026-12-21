@@ -127,7 +127,7 @@
 | 引擎     | SQLite，單一檔案 `data/sqlite.db`                             |
 | 連線設定 | `journal_mode=WAL`、`synchronous=NORMAL`、`busy_timeout=5000` |
 | 連線池   | r2d2，最大 10 條連線；另有未關閉連線的除錯追蹤                |
-| 版本管理 | `PRAGMA user_version`，目前 **v15**；依序套用 15 個遷移       |
+| 版本管理 | `PRAGMA user_version`，目前 **v16**；依序套用 16 個遷移       |
 | 約束     | 已開啟 `PRAGMA foreign_keys=ON`；目前尚無 FOREIGN KEY 宣告    |
 
 ---
@@ -235,23 +235,23 @@
 
 ## 前端頁面
 
-| 路由              | 頁面        | 說明                                                                                                        |
-| ----------------- | ----------- | ----------------------------------------------------------------------------------------------------------- |
-| `/`               | Welcome     | 五張投影片的歡迎頁                                                                                          |
-| `/server`         | Server      | 加入伺服／法規與資料／地圖檔                                                                                |
-| `/vod`            | VOD         | 直播隨選、TAG 篩選與時數計算                                                                                |
-| `/penalty`        | Penalty     | 列表／統計／圖例                                                                                            |
-| `/contact`        | Contact     | 聯絡我們                                                                                                    |
-| `/wheel`          | Wheel       | 加權幸運轉盤                                                                                                |
-| `/tos`            | ToS         | 服務條款                                                                                                    |
-| `/privacy`        | Privacy     | 隱私權政策                                                                                                  |
-| `/leaderboard`    | Leaderboard | 水星幣排行與前三名頒獎台                                                                                    |
-| `/profile`        | Profile     | 個人頁：身分、水星幣餘額與交易記錄、YouTube 頻道綁定與解綁（需登入）                                        |
-| `/link`           | LinkPage    | 連結 YouTube 頻道：依登入時的 `youtube` claim 自動分流 Discord `connections` 或 Google OAuth 授權（需登入） |
-| `/link/result`    | LinkResult  | OAuth 連結結果頁（成功顯示頻道 ID，失敗顯示對應訊息）                                                       |
-| `/settings`       | Setting     | 管理員設定（導覽列僅對管理員顯示）                                                                          |
-| `/settings/audit` | Audit       | 稽核紀錄頁，管理員，從設定頁的按鈕進入，不在主導覽列                                                        |
-| 其他路徑          | NotFound    | `/:pathMatch(.*)*` 的 404 頁面                                                                              |
+| 路由              | 頁面        | 說明                                                                 |
+| ----------------- | ----------- | -------------------------------------------------------------------- |
+| `/`               | Welcome     | 五張投影片的歡迎頁                                                   |
+| `/server`         | Server      | 加入伺服／法規與資料／地圖檔                                         |
+| `/vod`            | VOD         | 直播隨選、TAG 篩選與時數計算                                         |
+| `/penalty`        | Penalty     | 列表／統計／圖例                                                     |
+| `/contact`        | Contact     | 聯絡我們                                                             |
+| `/wheel`          | Wheel       | 加權幸運轉盤                                                         |
+| `/tos`            | ToS         | 服務條款                                                             |
+| `/privacy`        | Privacy     | 隱私權政策                                                           |
+| `/leaderboard`    | Leaderboard | 水星幣排行與前三名頒獎台                                             |
+| `/profile`        | Profile     | 個人頁：身分、水星幣餘額與交易記錄、YouTube 頻道綁定與解綁（需登入） |
+| `/link`           | （重定向）  | 舊書籤導向 `/profile`（綁定已改為個人頁內的 Modal）                  |
+| `/link/result`    | LinkResult  | OAuth 連結結果頁（成功顯示頻道 ID，失敗顯示對應訊息）                |
+| `/settings`       | Setting     | 管理員設定（導覽列僅對管理員顯示）                                   |
+| `/settings/audit` | Audit       | 稽核紀錄頁，管理員，從設定頁的按鈕進入，不在主導覽列                 |
+| 其他路徑          | NotFound    | `/:pathMatch(.*)*` 的 404 頁面                                       |
 
 > 路由定義在 `web/router.ts`，共 15 個頁面路由，另有 `/setting` → `/settings` 的重新導向與 1 個 catch-all。
 
@@ -292,10 +292,10 @@
 
 ### 個人頁
 
-| 方法 | 路徑                       | 說明                                                                                                                                  | 權限       |
-| ---- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| GET  | `/v1/profile/me`           | 登入者的水星幣餘額、綁定的 YouTube 頻道與綁定冷卻剩餘秒數（`discord_id` 以字串回傳；查無 user 列時 `coin` 為 0、`youtube` 為 `null`） | 登入使用者 |
-| GET  | `/v1/profile/transactions` | 登入者的水星幣交易記錄（`?limit=&offset=`，`limit` 預設 20、上限 100；回傳 `X-Total-Count`，依 `id` 由新到舊）                        | 登入使用者 |
+| 方法 | 路徑                       | 說明                                                                                                                                                                                                                             | 權限       |
+| ---- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| GET  | `/v1/profile/me`           | 登入者的水星幣餘額、綁定的 YouTube 頻道（含 `thumbnail_url`）與綁定冷卻剩餘秒數、是否為頻道會員 `sponsor`（30 天內見過會員留言；`discord_id` 以字串回傳；查無 user 列時 `coin` 為 0、`youtube` 為 `null`、`sponsor` 為 `false`） | 登入使用者 |
+| GET  | `/v1/profile/transactions` | 登入者的水星幣交易記錄（`?limit=&offset=`，`limit` 預設 20、上限 100；回傳 `X-Total-Count`，依 `id` 由新到舊）                                                                                                                   | 登入使用者 |
 
 > 兩個端點只讀取呼叫者自己的資料（以 JWT 的 `discord_id` 查詢），不寫稽核。`/v1/auth/tick` 續期時會用 `discord_id` 重查 `user` 表重算 `youtube` claim，所以解綁後最慢在下次續期（10 分鐘內）生效。
 
@@ -384,18 +384,20 @@
 
 ## 資料庫結構
 
-Schema 由 `src/database/migration/` 中的 **15 個已套用遷移**（v1 → v15）管理；啟動時比對 `PRAGMA user_version`，自動執行尚未套用的版本。連線已開啟 `PRAGMA foreign_keys=ON`，但目前沒有實際的 FOREIGN KEY 宣告。
+Schema 由 `src/database/migration/` 中的 **16 個已套用遷移**（v1 → v16）管理；啟動時比對 `PRAGMA user_version`，自動執行尚未套用的版本。連線已開啟 `PRAGMA foreign_keys=ON`，但目前沒有實際的 FOREIGN KEY 宣告。
 
 ### user（使用者與水星幣）
 
-| 欄位         | 型別     | 限制                      | 說明                          |
-| ------------ | -------- | ------------------------- | ----------------------------- |
-| `id`         | INTEGER  | PRIMARY KEY AUTOINCREMENT | 主鍵                          |
-| `youtube`    | TEXT     | UNIQUE, NOT NULL          | YouTube 頻道 ID（主要查詢鍵） |
-| `discord`    | BIGINT   | UNIQUE, nullable          | Discord 使用者 ID             |
-| `display`    | TEXT     | NOT NULL                  | 顯示名稱                      |
-| `coin`       | INTEGER  | NOT NULL                  | 水星幣餘額                    |
-| `updated_at` | DATETIME | NOT NULL                  | 最後更新時間                  |
+| 欄位                | 型別     | 限制                      | 說明                                           |
+| ------------------- | -------- | ------------------------- | ---------------------------------------------- |
+| `id`                | INTEGER  | PRIMARY KEY AUTOINCREMENT | 主鍵                                           |
+| `youtube`           | TEXT     | UNIQUE, NOT NULL          | YouTube 頻道 ID（主要查詢鍵）                  |
+| `discord`           | BIGINT   | UNIQUE, nullable          | Discord 使用者 ID                              |
+| `display`           | TEXT     | NOT NULL                  | 顯示名稱                                       |
+| `coin`              | INTEGER  | NOT NULL                  | 水星幣餘額                                     |
+| `updated_at`        | DATETIME | NOT NULL                  | 最後更新時間                                   |
+| `youtube_thumbnail` | TEXT     | nullable                  | YouTube 頻道頭像網址（綁定或聊天室監聽器寫入） |
+| `sponsor_seen_at`   | DATETIME | nullable                  | 監聽器最後一次看到該使用者以會員身分留言的時間 |
 
 ### link_cooldown（連結冷卻）
 
@@ -540,8 +542,8 @@ Schema 由 `src/database/migration/` 中的 **15 個已套用遷移**（v1 → v
 
 Discord 帳號與 YouTube 頻道的綁定已從 Device Flow（驗證碼）改為兩條 OAuth 授權路徑，兩條共用同一組一次性 link intent（10 分鐘有效、單次使用）與同一個綁定服務，成功寫入 `user.link` 稽核紀錄：
 
-1. **透過 Discord 連結**：前端呼叫 `POST /v1/link/start`（`provider: "discord"`，需有效 JWT），取得導向 Discord 授權頁的網址（`scope=identify connections`，與登入共用同一個 callback）。使用者需先在 Discord 使用者設定 → 連結 頁面綁定 YouTube。callback 時後端呼叫 Discord 的 `GET /users/@me/connections`，找出 `type == "youtube"` 的 connection（`id` 即 YouTube 頻道 ID、`name` 為頻道名稱）完成綁定。
-2. **透過 Google 授權**：前端呼叫 `POST /v1/link/start`（`provider: "google"`），取得導向 Google 帳號登入頁的網址（`scope=https://www.googleapis.com/auth/youtube.readonly`；client 設定沿用 `YOUTUBE_TOKEN`，回呼網址來自 `GOOGLE_OAUTH_REDIRECT_URI`）。callback 時後端呼叫 `GET /youtube/v3/channels?part=snippet&mine=true` 取得該帳號旗下的頻道完成綁定。
+1. **透過 Discord 連結**：前端呼叫 `POST /v1/link/start`（`provider: "discord"`，需有效 JWT），取得導向 Discord 授權頁的網址（`scope=identify connections`，與登入共用同一個 callback）。使用者需先在 Discord 使用者設定 → 連結 頁面綁定 YouTube。callback 時後端呼叫 Discord 的 `GET /users/@me/connections`，找出 `type == "youtube"` 的 connection（`id` 即 YouTube 頻道 ID、`name` 為頻道名稱）完成綁定，並 best-effort 以 `channels.list` 抓取頻道頭貼存入 `user.youtube_thumbnail`。
+2. **透過 Google 授權**：前端呼叫 `POST /v1/link/start`（`provider: "google"`），取得導向 Google 帳號登入頁的網址（`scope=https://www.googleapis.com/auth/youtube.readonly`；client 設定沿用 `YOUTUBE_TOKEN`，回呼網址來自 `GOOGLE_OAUTH_REDIRECT_URI`）。callback 時後端呼叫 `GET /youtube/v3/channels?part=snippet&mine=true` 取得該帳號旗下的頻道（含 `snippet.thumbnails` 頭貼）完成綁定。
 
 Discord 的 `/link` 指令不再私訊 Device Flow 驗證碼，改為直接回覆上述兩條授權連結（ephemeral 訊息，各綁定一組 link intent）。無論從網頁或 Discord 進入，結果都會導向前端 `/link/result` 頁面（成功顯示頻道 ID；失敗依 `reason` 顯示對應訊息）。
 

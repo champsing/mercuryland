@@ -14,6 +14,10 @@ pub struct User {
     pub coin: i64,
     pub display: String,
     pub updated_at: DateTime<Utc>,
+    /// YouTube 頻道頭像網址；綁定時或聊天室監聽器寫入，可為 NULL。
+    pub youtube_thumbnail: Option<String>,
+    /// 監聽器最後一次看到該使用者以會員身分留言的時間；可為 NULL。
+    pub sponsor_seen_at: Option<DateTime<Utc>>,
 }
 
 impl PartialEq for User {
@@ -35,6 +39,8 @@ impl TryFrom<&Row<'_>> for User {
             coin: value.get(UserIden::Coin.as_str())?,
             display: value.get(UserIden::Display.as_str())?,
             updated_at: value.get(UserIden::UpdatedAt.as_str())?,
+            youtube_thumbnail: value.get(UserIden::YoutubeThumbnail.as_str())?,
+            sponsor_seen_at: value.get(UserIden::SponsorSeenAt.as_str())?,
         })
     }
 }
@@ -49,6 +55,8 @@ impl User {
                 UserIden::Coin,
                 UserIden::Display,
                 UserIden::UpdatedAt,
+                UserIden::YoutubeThumbnail,
+                UserIden::SponsorSeenAt,
             ])
             .values([
                 self.youtube.clone().into(),
@@ -56,6 +64,8 @@ impl User {
                 self.coin.into(),
                 self.display.clone().into(),
                 self.updated_at.into(),
+                self.youtube_thumbnail.clone().into(),
+                self.sponsor_seen_at.into(),
             ])?
             .build_rusqlite(SqliteQueryBuilder);
         transaction.execute(&query, &*values.as_params())?;
@@ -76,6 +86,8 @@ impl User {
                 UserIden::Coin,
                 UserIden::Display,
                 UserIden::UpdatedAt,
+                UserIden::YoutubeThumbnail,
+                UserIden::SponsorSeenAt,
             ])
             .from(UserIden::Table)
             .and_where(Expr::col(UserIden::Youtube).eq(id.into()))
@@ -106,6 +118,8 @@ impl User {
                 UserIden::Coin,
                 UserIden::Display,
                 UserIden::UpdatedAt,
+                UserIden::YoutubeThumbnail,
+                UserIden::SponsorSeenAt,
             ])
             .from(UserIden::Table)
             .and_where(Expr::col(UserIden::Discord).eq(discord_id))
@@ -128,6 +142,8 @@ impl User {
                 UserIden::Coin,
                 UserIden::Display,
                 UserIden::UpdatedAt,
+                UserIden::YoutubeThumbnail,
+                UserIden::SponsorSeenAt,
             ])
             .from(UserIden::Table)
             .build_rusqlite(SqliteQueryBuilder);
@@ -149,6 +165,11 @@ impl User {
                 (UserIden::Display, self.display.clone().into()),
                 (UserIden::UpdatedAt, self.updated_at.into()),
                 (UserIden::Coin, self.coin.into()),
+                (
+                    UserIden::YoutubeThumbnail,
+                    self.youtube_thumbnail.clone().into(),
+                ),
+                (UserIden::SponsorSeenAt, self.sponsor_seen_at.into()),
             ])
             .and_where(Expr::col(UserIden::Id).eq(self.id))
             .build_rusqlite(SqliteQueryBuilder);
@@ -179,6 +200,8 @@ mod tests {
             coin: 0,
             display: String::from("test_user_1"),
             updated_at: Utc::now(),
+            youtube_thumbnail: None,
+            sponsor_seen_at: None,
         };
         user.insert(&tran)?;
         assert_eq!(user.id, 1, "insert must populate the autoincrement id");
@@ -202,6 +225,8 @@ mod tests {
             coin: 0,
             display: String::from("test_user_1"),
             updated_at: Utc::now(),
+            youtube_thumbnail: None,
+            sponsor_seen_at: None,
         };
         u.insert(&tran)?;
         tran.commit()?;

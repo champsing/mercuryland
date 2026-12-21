@@ -69,10 +69,17 @@ pub async fn channel_profile(channel_id: &str) -> Option<ChannelProfile> {
         .ok()?;
 
     let snippet = response.items?.into_iter().next()?.snippet?;
+    let title = snippet.title?;
+    // 240px 的中尺寸頭貼比 88px 的預設頭貼清楚；缺中尺寸時退回預設。
+    let thumbnails = snippet.thumbnails?;
+    let avatar_url = thumbnails
+        .medium
+        .and_then(|thumbnail| thumbnail.url)
+        .or_else(|| thumbnails.default.and_then(|thumbnail| thumbnail.url))?;
     Some(ChannelProfile {
         id: channel_id.to_string(),
-        name: snippet.title?,
-        avatar_url: snippet.thumbnails?.default?.url?,
+        name: title,
+        avatar_url,
     })
 }
 

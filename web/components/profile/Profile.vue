@@ -12,7 +12,7 @@ import { VaProgressCircle } from "vuestic-ui";
 import ProfileCoinCard from "./ProfileCoinCard.vue";
 import ProfileIdentityCard from "./ProfileIdentityCard.vue";
 import ProfileLinkCard from "./ProfileLinkCard.vue";
-import ProfileTransactionsCard from "./ProfileTransactionsCard.vue";
+import ProfileShopCard from "./ProfileShopCard.vue";
 
 document.title = "個人頁 - 水星人的夢幻樂園";
 
@@ -145,11 +145,16 @@ watch(
                     重試
                 </button>
             </div>
-            <div v-else-if="me" class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <ProfileIdentityCard />
-                <ProfileCoinCard :coin="me.coin" />
-                <ProfileLinkCard :me="me" @unlinked="reloadMe" />
-                <ProfileTransactionsCard
+            <div
+                v-else-if="me"
+                class="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2"
+            >
+                <div class="flex flex-col gap-4">
+                    <ProfileIdentityCard />
+                    <ProfileLinkCard :me="me" @unlinked="reloadMe" />
+                </div>
+                <ProfileCoinCard :coin="me.coin" :sponsor="me.sponsor" />
+                <ProfileShopCard
                     class="lg:col-span-2"
                     :items="transactions"
                     :total="transactionsTotal"

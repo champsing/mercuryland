@@ -1,6 +1,5 @@
 import Contact from "@components/contact/Contact.vue";
 import DiscordCallback from "@components/login/DiscordCallback.vue";
-import LinkPage from "@components/link/LinkPage.vue";
 import LinkResult from "@components/link/LinkResult.vue";
 import NotFound from "@components/NotFound.vue";
 import Penalty from "@components/penalty/Penalty.vue";
@@ -31,9 +30,12 @@ const routes: RouteRecordRaw[] = [
     { path: "/privacy", component: Privacy },
     { path: "/leaderboard", component: Leaderboard },
     { path: "/profile", component: Profile },
-    // /link/result must be matched before /link so it is not swallowed by it.
+    // /link/result must be matched before /link so it is not swallowed by the
+    // redirect below.
     { path: "/link/result", component: LinkResult },
-    { path: "/link", component: LinkPage },
+    // Binding now lives on /profile via the bind modal; old bookmarks keep
+    // working (same pattern as the /setting → /settings redirect).
+    { path: "/link", redirect: "/profile" },
     { path: "/settings", component: Setting },
     { path: "/settings/audit", component: Audit },
     { path: "/auth/callback", component: DiscordCallback },

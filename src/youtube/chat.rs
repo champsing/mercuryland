@@ -71,6 +71,16 @@ fn is_sponsor(chat: &LiveChatMessage) -> Option<bool> {
     None
 }
 
+fn author_image_url(chat: &LiveChatMessage) -> Option<&String> {
+    if let Some(content) = chat.author_details.as_ref() {
+        if let Some(url) = content.profile_image_url.as_ref() {
+            return Some(url);
+        }
+    }
+
+    None
+}
+
 pub mod logging {
     use super::*;
 
@@ -107,8 +117,17 @@ pub mod coin {
         unwrap_or_return!(author_name, chat);
         unwrap_or_return!(is_sponsor, chat);
 
+        let profile_image_url = author_image_url(chat).map(String::as_str);
+
         let mut manager = CONTEXT.lock().await;
-        manager.chat(author_id, author_name, is_sponsor, event_type, published_at)?;
+        manager.chat(
+            author_id,
+            author_name,
+            is_sponsor,
+            event_type,
+            published_at,
+            profile_image_url,
+        )?;
 
         Ok(())
     }
@@ -197,6 +216,7 @@ mod tests {
                 channel_id: Some("channel-id".to_string()),
                 display_name: Some("Display".to_string()),
                 is_chat_sponsor: Some(true),
+                profile_image_url: Some("https://example.com/avatar.png".to_string()),
                 ..Default::default()
             }),
             ..Default::default()
@@ -236,6 +256,10 @@ mod tests {
         let msg = sample_message();
         assert_eq!(author_id(&msg).map(|s| s.as_str()), Some("channel-id"));
         assert_eq!(author_name(&msg).map(|s| s.as_str()), Some("Display"));
+        assert_eq!(
+            author_image_url(&msg).map(|s| s.as_str()),
+            Some("https://example.com/avatar.png")
+        );
     }
 
     #[test]
@@ -253,5 +277,6 @@ mod tests {
         assert!(author_id(&msg).is_none());
         assert!(author_name(&msg).is_none());
         assert!(is_sponsor(&msg).is_none());
+        assert!(author_image_url(&msg).is_none());
     }
 }
