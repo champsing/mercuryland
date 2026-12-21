@@ -301,66 +301,96 @@ pub(super) fn link_result_redirect(
     redirect_response(&location)
 }
 
+/// The transactional core of [`link_channel`]: resolve the channel row (or
+/// insert a new one), set the Discord binding and — when provided — the channel
+/// thumbnail, then record the binding cooldown. Returns the `user.link` audit
+/// record for the caller to emit only after the transaction commits.
+///
+/// The server-side cooldown lets each Discord account bind at most once per
+/// [`link_cooldown::LINK_COOLDOWN`] (unlinking does not reset it): when a
+/// binding happened too recently, `Err(ServerError::Conflict("link_cooldown"))`
+/// is returned before anything is written or audited.
+fn bind_user(
+    transaction: &Transaction,
+    discord_id: u64,
+    channel_id: &str,
+    display: Option<&str>,
+    thumbnail: Option<&str>,
+    source: &'static str,
+    now: DateTime<Utc>,
+) -> Result<AuditRecord, ServerError> {
+    let cooling = link_cooldown::last_linked_at(discord_id, transaction)?
+        .and_then(|last| link_cooldown::cooldown_remaining(last, now));
+    if cooling.is_some() {
+        return Err(ServerError::Conflict("link_cooldown".into()));
+    }
+
+    let record = match User::by_youtube(channel_id.to_string(), transaction)? {
+        Some(mut user) => {
+            let before = user.clone();
+            user.discord = Some(discord_id);
+            user.updated_at = now;
+            // 頭像：只有綁定流程拿到值時才覆寫，不把已儲存的網址清成 None。
+            if let Some(url) = thumbnail {
+                user.youtube_thumbnail = Some(url.to_string());
+            }
+            user.update(transaction)?;
+            AuditRecord::new(Category::User, Actor::discord(discord_id), "user.link")
+                .target("user", user.id)
+                .before(&before)
+                .after(&user)
+                .source(source)
+        }
+        None => {
+            let mut user = User {
+                id: 0,
+                youtube: channel_id.to_string(),
+                discord: Some(discord_id),
+                coin: 0,
+                display: display.unwrap_or(channel_id).to_string(),
+                updated_at: now,
+                youtube_thumbnail: thumbnail.map(str::to_string),
+                sponsor_seen_at: None,
+            };
+            user.insert(transaction)?;
+            AuditRecord::new(Category::User, Actor::discord(discord_id), "user.link")
+                .target("user", user.id)
+                .after(&user)
+                .source(source)
+        }
+    };
+    link_cooldown::record_linked_at(discord_id, now, transaction)?;
+    Ok(record)
+}
+
 /// Bind `discord_id` to the YouTube channel `channel_id`.
 ///
 /// An existing user row for the channel gets its `discord` column set; a
 /// missing row is inserted with `display` (falling back to the channel ID) and
 /// a zero coin balance. Either way a `user.link` audit record is written after
 /// the transaction commits, and the binding time is recorded in
-/// `link_cooldown`.
-///
-/// The server-side cooldown lets each Discord account bind at most once per
-/// [`link_cooldown::LINK_COOLDOWN`] (unlinking does not reset it): when a
-/// binding happened too recently, `Err(ServerError::Conflict("link_cooldown"))`
-/// is returned before anything is written or audited. Both OAuth link paths
-/// and the Discord `/link` command share this service, so the limit holds for
-/// all of them.
+/// `link_cooldown`. Both OAuth link paths and the Discord `/link` command share
+/// this service, so the cooldown limit holds for all of them.
 pub async fn link_channel(
     discord_id: u64,
     channel_id: &str,
     display: Option<&str>,
+    thumbnail: Option<&str>,
     source: &'static str,
 ) -> Result<(), ServerError> {
     let channel_id = channel_id.to_string();
     let display = display.map(str::to_string);
+    let thumbnail = thumbnail.map(str::to_string);
     with_transaction_value_audited(move |transaction| {
-        let now = Utc::now();
-
-        let cooling = link_cooldown::last_linked_at(discord_id, transaction)?
-            .and_then(|last| link_cooldown::cooldown_remaining(last, now));
-        if cooling.is_some() {
-            return Err(ServerError::Conflict("link_cooldown".into()));
-        }
-
-        let record = match User::by_youtube(channel_id.clone(), transaction)? {
-            Some(mut user) => {
-                let before = user.clone();
-                user.discord = Some(discord_id);
-                user.updated_at = now;
-                user.update(transaction)?;
-                AuditRecord::new(Category::User, Actor::discord(discord_id), "user.link")
-                    .target("user", user.id)
-                    .before(&before)
-                    .after(&user)
-                    .source(source)
-            }
-            None => {
-                let mut user = User {
-                    id: 0,
-                    youtube: channel_id.clone(),
-                    discord: Some(discord_id),
-                    coin: 0,
-                    display: display.unwrap_or_else(|| channel_id.clone()),
-                    updated_at: now,
-                };
-                user.insert(transaction)?;
-                AuditRecord::new(Category::User, Actor::discord(discord_id), "user.link")
-                    .target("user", user.id)
-                    .after(&user)
-                    .source(source)
-            }
-        };
-        link_cooldown::record_linked_at(discord_id, now, transaction)?;
+        let record = bind_user(
+            transaction,
+            discord_id,
+            channel_id.as_str(),
+            display.as_deref(),
+            thumbnail.as_deref(),
+            source,
+            Utc::now(),
+        )?;
         Ok(((), vec![record]))
     })
     .await
@@ -756,6 +786,8 @@ mod tests {
             coin: 0,
             display: String::from("水星頻道"),
             updated_at: Utc::now(),
+            youtube_thumbnail: None,
+            sponsor_seen_at: None,
         }
     }
 
@@ -812,6 +844,73 @@ mod tests {
         let debug = format!("{record:?}");
         assert!(debug.contains("user.unlink"), "audit action: {debug}");
         assert!(debug.contains(r#"table: Some("user")"#), "target: {debug}");
+
+        Ok(())
+    }
+
+    #[test]
+    fn bind_user_stores_thumbnail_on_insert_and_update() -> Result<(), ServerError> {
+        let mut conn = setup_conn()?;
+        let tran = conn.transaction()?;
+        let now = Utc::now();
+
+        // Insert branch: a brand-new channel carries the thumbnail.
+        bind_user(
+            &tran,
+            1001,
+            "UC_link_new",
+            Some("水星頻道"),
+            Some("https://example.com/a.png"),
+            "test",
+            now,
+        )?;
+        let inserted = User::by_youtube("UC_link_new", &tran)?.expect("inserted row");
+        assert_eq!(inserted.discord, Some(1001));
+        assert_eq!(
+            inserted.youtube_thumbnail.as_deref(),
+            Some("https://example.com/a.png")
+        );
+
+        // Update branch: an existing channel updates its thumbnail. Cooldown is
+        // keyed on the Discord id, so a fresh id (1002) passes.
+        bind_user(
+            &tran,
+            1002,
+            "UC_link_new",
+            Some("水星頻道"),
+            Some("https://example.com/b.png"),
+            "test",
+            now,
+        )?;
+        let updated = User::by_youtube("UC_link_new", &tran)?.expect("updated row");
+        assert_eq!(updated.discord, Some(1002));
+        assert_eq!(
+            updated.youtube_thumbnail.as_deref(),
+            Some("https://example.com/b.png")
+        );
+
+        // Update branch without a thumbnail must not clear the stored URL.
+        bind_user(
+            &tran,
+            1003,
+            "UC_link_new",
+            Some("水星頻道"),
+            None,
+            "test",
+            now,
+        )?;
+        let kept = User::by_youtube("UC_link_new", &tran)?.expect("kept row");
+        assert_eq!(
+            kept.youtube_thumbnail.as_deref(),
+            Some("https://example.com/b.png"),
+            "a None thumbnail must not overwrite the stored URL"
+        );
+
+        // The same Discord id (1003) is now inside its cooldown window.
+        assert!(matches!(
+            bind_user(&tran, 1003, "UC_link_other", None, None, "test", now),
+            Err(ServerError::Conflict(reason)) if reason == "link_cooldown"
+        ));
 
         Ok(())
     }

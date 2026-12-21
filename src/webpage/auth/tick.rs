@@ -86,6 +86,8 @@ mod tests {
             coin: 5,
             display: String::from("水星頻道"),
             updated_at: Utc::now(),
+            youtube_thumbnail: None,
+            sponsor_seen_at: None,
         }
     }
 

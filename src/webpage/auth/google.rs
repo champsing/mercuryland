@@ -59,8 +59,22 @@ struct TokenResponse {
 }
 
 #[derive(Debug, Deserialize)]
+struct ChannelThumbnail {
+    url: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ChannelThumbnails {
+    #[serde(default)]
+    medium: Option<ChannelThumbnail>,
+    #[serde(default)]
+    default: Option<ChannelThumbnail>,
+}
+
+#[derive(Debug, Deserialize)]
 struct ChannelSnippet {
     title: Option<String>,
+    thumbnails: Option<ChannelThumbnails>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -113,17 +127,32 @@ async fn exchange_code(
 }
 
 /// Parse the YouTube Data API `channels.list` payload and return the first
-/// channel's `(id, title)` pair.
+/// channel's `(id, title, thumbnail_url)` tuple. The thumbnail prefers the
+/// `medium` resolution and falls back to `default` (both optional).
 ///
 /// Returns `None` when the payload carries no channel (or one without an ID).
-fn parse_channels_payload(payload: &str) -> Result<Option<(String, Option<String>)>, String> {
+fn parse_channels_payload(
+    payload: &str,
+) -> Result<Option<(String, Option<String>, Option<String>)>, String> {
     let parsed: ChannelsResponse = serde_json::from_str(payload)
         .map_err(|err| format!("Google channels response invalid JSON: {err}"))?;
     Ok(parsed.items.into_iter().next().and_then(|channel| {
-        channel
-            .id
-            .filter(|id| !id.trim().is_empty())
-            .map(|id| (id, channel.snippet.and_then(|snippet| snippet.title)))
+        channel.id.filter(|id| !id.trim().is_empty()).map(|id| {
+            let (title, thumbnail) = match channel.snippet {
+                Some(snippet) => {
+                    let title = snippet.title;
+                    let thumbnail = snippet.thumbnails.and_then(|thumbnails| {
+                        thumbnails
+                            .medium
+                            .and_then(|medium| medium.url)
+                            .or_else(|| thumbnails.default.and_then(|default| default.url))
+                    });
+                    (title, thumbnail)
+                }
+                None => (None, None),
+            };
+            (id, title, thumbnail)
+        })
     }))
 }
 
@@ -131,7 +160,9 @@ fn parse_channels_payload(payload: &str) -> Result<Option<(String, Option<String
 ///
 /// Returns `None` when the account has no channel. Errors (network, non-2xx,
 /// malformed JSON) are reported as `Err`.
-async fn fetch_own_channel(access_token: &str) -> Result<Option<(String, Option<String>)>, String> {
+async fn fetch_own_channel(
+    access_token: &str,
+) -> Result<Option<(String, Option<String>, Option<String>)>, String> {
     let response = reqwest::Client::new()
         .get(GOOGLE_CHANNELS_URL)
         .query(&[("part", "snippet"), ("mine", "true")])
@@ -303,7 +334,7 @@ async fn link_callback(
         }
     };
 
-    let Some((channel_id, title)) = channel else {
+    let Some((channel_id, title, thumbnail)) = channel else {
         return link_error_redirect("no_channel");
     };
 
@@ -311,6 +342,7 @@ async fn link_callback(
         discord_id,
         &channel_id,
         title.as_deref(),
+        thumbnail.as_deref(),
         "web:google_oauth",
     )
     .await
@@ -422,7 +454,13 @@ mod tests {
             "items": [
                 {
                     "id": "UC_channel_1",
-                    "snippet": {"title": "惡靈 Oreki"}
+                    "snippet": {
+                        "title": "惡靈 Oreki",
+                        "thumbnails": {
+                            "default": {"url": "https://example.com/default.jpg"},
+                            "medium": {"url": "https://example.com/medium.jpg"}
+                        }
+                    }
                 },
                 {
                     "id": "UC_channel_2",
@@ -436,6 +474,11 @@ mod tests {
             .expect("channel should exist");
         assert_eq!(channel.0, "UC_channel_1");
         assert_eq!(channel.1.as_deref(), Some("惡靈 Oreki"));
+        assert_eq!(
+            channel.2.as_deref(),
+            Some("https://example.com/medium.jpg"),
+            "medium thumbnail is preferred"
+        );
     }
 
     #[test]
@@ -459,6 +502,20 @@ mod tests {
             .expect("channel should exist");
         assert_eq!(channel.0, "UC_x");
         assert_eq!(channel.1, None);
+        assert_eq!(channel.2, None);
+    }
+
+    #[test]
+    fn fetch_own_channel_falls_back_to_default_thumbnail() {
+        let channel = parse_channels_payload(
+            r#"{"items": [{"id": "UC_x", "snippet": {"thumbnails": {"default": {"url": "https://example.com/default.jpg"}}}}]}"#,
+        )
+        .expect("parse")
+        .expect("channel should exist");
+        assert_eq!(
+            channel.2.as_deref(),
+            Some("https://example.com/default.jpg")
+        );
     }
 
     #[test]

@@ -16,9 +16,10 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (13, include_str!("013_penalty_renumber.sql")),
     (14, include_str!("014_link_cooldown.sql")),
     (15, include_str!("015_coin_transaction.sql")),
+    (16, include_str!("016_user_youtube_profile.sql")),
 ];
 
-const VERSION: u32 = 15;
+const VERSION: u32 = 16;
 
 pub fn run_migration(transaction: &rusqlite::Transaction) -> Result<(), ServerError> {
     let mut version =
@@ -115,7 +116,14 @@ mod tests {
              (42, '2025-01-03', 'C', '<p>C</p>', 2, '[]');",
         )?;
 
-        // Pretend the renumber migration has not run yet, then run it.
+        // Pretend the renumber migration has not run yet, then run it. Migration
+        // 016 uses non-idempotent `ALTER TABLE ADD COLUMN`, so drop those columns
+        // first — the rewind re-runs migrations 13..=16 on an already-migrated
+        // database, and re-adding an existing column fails with "duplicate column".
+        conn.execute_batch(
+            "ALTER TABLE `user` DROP COLUMN `youtube_thumbnail`;
+             ALTER TABLE `user` DROP COLUMN `sponsor_seen_at`;",
+        )?;
         conn.pragma_update(None, "user_version", &12)?;
         let tran = conn.transaction()?;
         run_migration(&tran)?;
