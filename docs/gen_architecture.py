@@ -206,7 +206,7 @@ box(536, 406, 378, 124, "discord::run（poise + serenity）",
      "/auth · /coin · /link · /unlink · /give · /refund",
      "/purchase（booster · overtime）",
      "/vote（nominate · revoke · deadline · conclude · clear）",
-     "/help · /auth 產生 8 碼驗證碼 → 網站驗證碼登入"], "coin",
+     "/help · 網站登入：Discord OAuth2（/auth 備用）"], "coin",
     title_size=10.5, line_size=9, ls=11.5)
 
 box(536, 542, 378, 94, "coin/（計幣領域）",
