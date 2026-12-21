@@ -43,7 +43,11 @@ async function startLink(provider: "discord" | "google") {
         const status = (error as { response?: { status?: number } })?.response
             ?.status;
         errorMessage.value =
-            status === 503 ? "連結功能尚未設定" : "無法開始綁定，請稍後再試。";
+            status === 409
+                ? "2 小時內只能綁定一次，請稍後再試。"
+                : status === 503
+                  ? "連結功能尚未設定"
+                  : "無法開始綁定，請稍後再試。";
         starting.value = null;
     }
 }

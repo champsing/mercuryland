@@ -52,7 +52,8 @@ async function confirmUnlink() {
             <button
                 v-if="!linked"
                 type="button"
-                class="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#5bc6a1] px-5 py-2.5 text-sm font-semibold text-zinc-900 transition-colors hover:bg-[#3db088] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60"
+                class="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#5bc6a1] px-5 py-2.5 text-sm font-semibold text-zinc-900 transition-colors hover:bg-[#3db088] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/60 disabled:cursor-not-allowed disabled:opacity-60"
+                :disabled="cooldownText !== ''"
                 @click="showBindModal = true"
             >
                 <VaIcon name="link" size="small" aria-hidden="true" />
@@ -105,22 +106,29 @@ async function confirmUnlink() {
                     頻道會員
                 </span>
             </div>
+            <p
+                v-if="cooldownText"
+                class="ml-auto flex shrink-0 items-center gap-1.5 text-xs leading-relaxed text-amber-200"
+            >
+                <VaIcon name="block" size="small" aria-hidden="true" />
+                {{ cooldownText }}後可重新綁定
+            </p>
         </div>
         <!-- Not linked: keep the simple status line. -->
         <p
             v-else
-            class="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-zinc-400"
+            class="mt-3 flex items-center gap-1.5 text-sm font-medium text-zinc-400"
             role="status"
         >
             <VaIcon name="link_off" size="small" aria-hidden="true" />
             尚未綁定
-        </p>
-
-        <p
-            v-if="cooldownText"
-            class="mt-1.5 text-xs leading-relaxed text-amber-200"
-        >
-            {{ cooldownText }}後可重新綁定
+            <span
+                v-if="cooldownText"
+                class="ml-auto inline-flex items-center gap-1.5 text-xs font-normal leading-relaxed text-amber-200"
+            >
+                <VaIcon name="block" size="small" aria-hidden="true" />
+                {{ cooldownText }}後可重新綁定
+            </span>
         </p>
 
         <ProfileBindModal v-model="showBindModal" />

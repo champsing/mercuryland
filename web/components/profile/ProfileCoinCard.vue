@@ -22,6 +22,9 @@ const earnRows: { label: string; base: number; sponsor: number }[] = [
         >
             {{ coin.toLocaleString() }}
         </p>
+        <p class="mt-1 text-xs leading-relaxed text-zinc-500">
+            在 YouTube 直播聊天室留言即可賺幣
+        </p>
         <ul class="mt-4 space-y-1.5">
             <li
                 v-for="row in earnRows"
@@ -71,10 +74,5 @@ const earnRows: { label: string; base: number; sponsor: number }[] = [
                 </template>
             </li>
         </ul>
-        <p class="mt-4 text-xs leading-relaxed text-zinc-500">
-            在 YouTube 直播聊天室留言即可賺幣，並可在 Discord 使用
-            <span class="font-mono">/purchase</span>
-            指令花幣。
-        </p>
     </section>
 </template>
