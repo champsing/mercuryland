@@ -128,6 +128,8 @@ Host-side details that are not captured by CI or the repo itself:
 Standing preferences for any agent working in this repo, on any machine. Durable knowledge belongs in this file (or in commit/PR descriptions), never in per-machine agent memory — memory does not sync between machines; a `git pull` does.
 
 - **Batch UI verification**: run the verify-ui skill once every three UI changes, never after each edit — on the third change run the static gate (Prettier, `vue-tsc`, Vitest) plus one visual batch at 390/768/1440 covering only the touched pages.
-- **Delegate file edits to subagents**: the main thread plans, reviews diffs, and runs final verification; subagents do the edits. Brief them with exact files and specs, ask for test output, and verify their work before committing. Keep concurrent agents modest (~5).
+- **Delegate work to subagents by default**: split any large task (multiple features, modules, or files) into independent, non-overlapping pieces and hand them to subagents — edits, large reads, and broad searches. The main thread plans, briefs, integrates, reviews diffs, and runs final verification. Brief each subagent with exact files, spec, and the checks to run; ask for test output; verify their work before committing. Keep concurrent agents modest (~5).
+- **Keep the main context lean**: do not pull large files (`README.md`, logs, long source files), images, or multi-file sweeps into the main context — send a subagent and ask for file:line references plus a short summary; for targeted code use `Grep` + `Read` with `offset`/`limit`.
+- **Start a new session per feature or PR** instead of running one long conversation; avoid bare "go ahead" approvals in an already large (>100K-token) context — re-brief in a fresh session with the spec.
 - **GitHub operations use `gh` + `git`** — no GitHub MCP server (token-heavy, limited toolset).
 - **No screenshots in PR bodies** — describe visual changes in prose instead.
